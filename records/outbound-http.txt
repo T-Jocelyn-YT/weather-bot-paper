@@ -1,0 +1,6 @@
+method host count
+GET api.exchange.coinbase.com 1
+GET ensemble-api.open-meteo.com 11
+GET gamma-api.polymarket.com 32
+non_get_count 0
+order_endpoint_count 0

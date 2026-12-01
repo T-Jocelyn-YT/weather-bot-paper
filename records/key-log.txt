@@ -1,0 +1,68 @@
+Paper process started 2026-12-01 15:13:46 HKT (UTC+8).
+Previous paper process pid 4340 was still running (started 2026-12-01 06:56:58 UTC / 14:56:58 HKT) and was stopped at 15:13:40 HKT before this process was started. Only one paper process was left running.
+GET /api/dashboard through the dashboard proxy: HTTP 200 in 0.005472 seconds. BTC scan count stayed 1 and weather scan count stayed 1 across that request.
+An earlier GET /api/dashboard returned in 0.004611 seconds and was logged as cached (btc=6 weather=0) while the weather scan was still fetching forecasts.
+
+INFO:trading_bot:BTC 5-MIN SCAN: Fetching markets from Polymarket...
+INFO:trading_bot:WEATHER SCAN: Fetching temperature markets...
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=btc-updown-5m-1796109300 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/public-search?q=highest%20temperature%20in%20NYC "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/public-search?q=highest%20temperature%20in%20Chicago "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/public-search?q=highest%20temperature%20in%20Miami "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/public-search?q=highest%20temperature%20in%20Los%20Angeles "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/public-search?q=highest%20temperature%20in%20Denver "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-nyc-on-november-30-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-nyc-on-december-1-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=btc-updown-5m-1796109600 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-nyc-on-december-2-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-nyc-on-december-3-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-chicago-on-november-30-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-chicago-on-december-1-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-chicago-on-december-2-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=btc-updown-5m-1796109900 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-chicago-on-december-3-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-miami-on-november-30-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-miami-on-december-1-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-miami-on-december-2-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-miami-on-december-3-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-los-angeles-on-november-30-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=btc-updown-5m-1796110200 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-los-angeles-on-december-1-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-los-angeles-on-december-2-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-los-angeles-on-december-3-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-denver-on-november-30-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-denver-on-december-1-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-denver-on-december-2-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=btc-updown-5m-1796110500 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=highest-temperature-in-denver-on-december-3-2026 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?slug=btc-updown-5m-1796110800 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://gamma-api.polymarket.com/events?active=true&closed=false&slug_contains=btc-updown-5m&limit=20 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://api.exchange.coinbase.com/products/BTC-USD/candles?start=2026-12-01T06%3A13%3A47.406743%2B00%3A00&end=2026-12-01T07%3A13%3A47.406743%2B00%3A00&granularity=60 "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=40.7128&longitude=-74.006&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-01&end_date=2026-12-01&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:trading_bot:SCAN COMPLETE: 6 signals, 5 actionable
+INFO:trading_bot:[INFO] No new trades executed
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=40.7128&longitude=-74.006&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-02&end_date=2026-12-02&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=40.7128&longitude=-74.006&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-03&end_date=2026-12-03&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=41.8781&longitude=-87.6298&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-01&end_date=2026-12-01&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=41.8781&longitude=-87.6298&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-02&end_date=2026-12-02&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=25.7617&longitude=-80.1918&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-01&end_date=2026-12-01&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=25.7617&longitude=-80.1918&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-02&end_date=2026-12-02&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=34.0522&longitude=-118.2437&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-01&end_date=2026-12-01&models=gfs_seamless "HTTP/1.1 200 OK"
+SIMULATION_MODE is locked on.
+Live Kalshi and Polymarket orders are disabled in this build.
+Loaded bot state: Bankroll $9,962.88, P&L $-37.12, 8 trades
+  - Simulation mode: True (locked)
+  - Live orders: disabled (no Kalshi or Polymarket order client)
+Bot is now running!
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=34.0522&longitude=-118.2437&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-02&end_date=2026-12-02&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=39.7392&longitude=-104.9903&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-01&end_date=2026-12-01&models=gfs_seamless "HTTP/1.1 200 OK"
+Dashboard: cached scans only (btc=6 weather=0)
+INFO:httpx:HTTP Request: GET https://ensemble-api.open-meteo.com/v1/ensemble?latitude=39.7392&longitude=-104.9903&daily=temperature_2m_max%2Ctemperature_2m_min&temperature_unit=fahrenheit&start_date=2026-12-02&end_date=2026-12-02&models=gfs_seamless "HTTP/1.1 200 OK"
+INFO:trading_bot:WEATHER SCAN COMPLETE: 54 signals, 25 actionable
+INFO:trading_bot:[INFO] No new weather trades executed
+Dashboard: cached scans only (btc=6 weather=54)
+Dashboard: cached scans only (btc=6 weather=54)
+Dashboard: cached scans only (btc=6 weather=54)
+Dashboard: cached scans only (btc=6 weather=54)
+Dashboard: cached scans only (btc=6 weather=54)
+Dashboard: cached scans only (btc=6 weather=54)
