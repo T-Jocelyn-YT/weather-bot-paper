@@ -13,6 +13,7 @@ import { WeatherPanel } from './components/WeatherPanel'
 import { EdgeDistribution } from './components/EdgeDistribution'
 import { fetchMarketQuotes } from './quotes'
 import { isUnsettled, mergeQuotes, quotesFromWindows, summarizeUnrealized } from './unrealized'
+import { formatMomentum15m, titleBarMomentum15m } from './titleBar'
 import { formatCountdown } from './utils'
 import type { BtcWindow } from './types'
 import { zh } from './zh'
@@ -118,6 +119,10 @@ function App() {
   const recentTrades = data?.recent_trades ?? []
   const btcPrice = data?.btc_price
   const micro = data?.microstructure
+  const momentum15m = titleBarMomentum15m({
+    momentum15m: micro?.momentum_15m,
+    change24h: btcPrice?.change_24h,
+  })
   const windows = data?.windows ?? []
   const weatherSignals = data?.weather_signals ?? []
   const weatherForecasts = data?.weather_forecasts ?? []
@@ -236,9 +241,14 @@ function App() {
             <span className="text-sm font-bold tabular-nums text-neutral-100">
               ${btcPrice.price.toLocaleString(undefined, { maximumFractionDigits: 0 })}
             </span>
-            <span className={`text-[10px] tabular-nums ${btcPrice.change_24h >= 0 ? 'text-green-500' : 'text-red-500'}`}>
-              {btcPrice.change_24h >= 0 ? '+' : ''}{btcPrice.change_24h.toFixed(2)}%
-            </span>
+            {momentum15m !== null && (
+              <span className="flex items-center gap-1 text-[10px] tabular-nums" title={zh.momentum15m}>
+                <span className="text-neutral-400">{zh.momentum15m}</span>
+                <span className={momentum15m >= 0 ? 'text-green-500' : 'text-red-500'}>
+                  {formatMomentum15m(momentum15m)}
+                </span>
+              </span>
+            )}
           </div>
         )}
 
