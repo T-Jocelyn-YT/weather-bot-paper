@@ -9,6 +9,7 @@ interface Props {
   weatherSignals: WeatherSignal[]
   onSimulateTrade: (ticker: string) => void
   isSimulating: boolean
+  allowTrade?: boolean
 }
 
 type SortKey = 'edge' | 'model_probability' | 'suggested_size'
@@ -57,7 +58,7 @@ function EdgeBar({ edge }: { edge: number }) {
   )
 }
 
-export function SignalsTable({ signals, weatherSignals, onSimulateTrade, isSimulating }: Props) {
+export function SignalsTable({ signals, weatherSignals, onSimulateTrade, isSimulating, allowTrade = true }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>('edge')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
@@ -226,7 +227,7 @@ export function SignalsTable({ signals, weatherSignals, onSimulateTrade, isSimul
                   {sig.suggestedSize > 0 ? `$${sig.suggestedSize.toFixed(0)}` : '-'}
                 </td>
                 <td className="py-1 px-1.5 text-right">
-                  {sig.actionable && sig.category === 'BTC' && (
+                  {allowTrade && sig.actionable && sig.category === 'BTC' && (
                     <button
                       onClick={(e) => { e.stopPropagation(); onSimulateTrade(sig.ticker) }}
                       disabled={isSimulating}

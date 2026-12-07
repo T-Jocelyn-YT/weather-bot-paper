@@ -1,11 +1,14 @@
 import { motion } from 'framer-motion'
 import type { BotStats } from '../types'
+import type { UnrealizedSummary } from '../unrealized'
+import { formatMarkPnl } from '../unrealized'
 
 interface Props {
   stats: BotStats
+  unrealized?: UnrealizedSummary
 }
 
-export function StatsCards({ stats }: Props) {
+export function StatsCards({ stats, unrealized }: Props) {
   const winRate = stats.total_trades > 0 ? (stats.winning_trades / stats.total_trades * 100) : 0
   const returnPercent = stats.bankroll - stats.total_pnl > 0
     ? ((stats.total_pnl / (stats.bankroll - stats.total_pnl)) * 100)
@@ -31,6 +34,33 @@ export function StatsCards({ stats }: Props) {
           {returnPercent >= 0 ? '+' : ''}{returnPercent.toFixed(1)}%
         </span>
       </motion.div>
+
+      {unrealized && (
+        <>
+          <div className="w-px h-3 bg-neutral-800" />
+          <motion.div
+            className="flex items-center gap-1.5"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.08 }}
+            title="Unrealized P&L on unsettled trades. Not included in bankroll, settled P&L, or the equity curve."
+          >
+            <span className="text-[10px] text-amber-500/80 uppercase">Open</span>
+            {unrealized.open === 0 ? (
+              <span className="text-sm font-semibold tabular-nums text-neutral-500">+$0.00</span>
+            ) : unrealized.total == null ? (
+              <span className="text-sm font-semibold tabular-nums text-neutral-600" />
+            ) : (
+              <span className="text-sm font-semibold tabular-nums text-amber-400">
+                {formatMarkPnl(unrealized.total)}
+              </span>
+            )}
+            <span className="text-[10px] text-neutral-600 tabular-nums">
+              {unrealized.unpriced > 0 ? `${unrealized.priced}/${unrealized.open}` : unrealized.open}
+            </span>
+          </motion.div>
+        </>
+      )}
 
       <div className="w-px h-3 bg-neutral-800" />
 

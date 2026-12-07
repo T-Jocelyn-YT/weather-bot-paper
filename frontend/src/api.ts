@@ -42,6 +42,14 @@ export async function fetchTrades(): Promise<Trade[]> {
   return data
 }
 
+/** Unsettled paper trades. Existing endpoint; result filter is `pending`. */
+export async function fetchPendingTrades(limit = 500): Promise<Trade[]> {
+  const { data } = await api.get<Trade[]>('/trades', {
+    params: { status: 'pending', limit },
+  })
+  return data
+}
+
 export async function fetchStats(): Promise<BotStats> {
   const { data } = await api.get<BotStats>('/stats')
   return data
