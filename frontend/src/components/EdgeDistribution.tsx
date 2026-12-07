@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import type { Signal, WeatherSignal } from '../types'
+import { zh } from '../zh'
 
 interface Props {
   btcSignals: Signal[]
@@ -58,7 +59,7 @@ export function EdgeDistribution({ btcSignals, weatherSignals }: Props) {
   if (total === 0) {
     return (
       <div className="h-full flex items-center justify-center text-neutral-600 text-[10px]">
-        No signals for distribution
+        {zh.noDistribution}
       </div>
     )
   }
@@ -87,10 +88,10 @@ export function EdgeDistribution({ btcSignals, weatherSignals }: Props) {
           <Tooltip content={<CustomTooltip />} />
           <Legend
             iconSize={8}
-            wrapperStyle={{ fontSize: '9px', fontFamily: 'JetBrains Mono' }}
+            wrapperStyle={{ fontSize: '9px', fontFamily: 'JetBrains Mono, Microsoft YaHei, Noto Sans SC, sans-serif' }}
           />
           <Bar dataKey="BTC" stackId="a" fill="#d97706" radius={[0, 0, 0, 0]} />
-          <Bar dataKey="WX" stackId="a" fill="#06b6d4" radius={[2, 2, 0, 0]} />
+          <Bar dataKey="WX" name={zh.seriesWeather} stackId="a" fill="#06b6d4" radius={[2, 2, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

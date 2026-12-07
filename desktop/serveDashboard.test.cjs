@@ -22,6 +22,21 @@ test('request paths cannot escape the dashboard directory', () => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
+test('jpeg textures are served as images', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-jpeg-'))
+  fs.writeFileSync(path.join(root, 'index.html'), '<title>ok</title>')
+  fs.writeFileSync(path.join(root, 'earth-night.jpg'), Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+  const { server, url } = await startDashboardServer(root)
+  try {
+    const image = await fetch(new URL('earth-night.jpg', url))
+    assert.equal(image.status, 200)
+    assert.equal(image.headers.get('content-type'), 'image/jpeg')
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test('server serves the preview index and rejects writes', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dash-serve-'))
   fs.writeFileSync(path.join(root, 'index.html'), '<title>Weather Bot Paper</title>')

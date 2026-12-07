@@ -15,11 +15,12 @@ import { fetchMarketQuotes } from './quotes'
 import { isUnsettled, mergeQuotes, quotesFromWindows, summarizeUnrealized } from './unrealized'
 import { formatCountdown } from './utils'
 import type { BtcWindow } from './types'
+import { zh } from './zh'
 
 const readOnlyPreview = import.meta.env.VITE_PREVIEW_READONLY === 'true'
 
 function refusePreviewWrite<T>(): Promise<T> {
-  return Promise.reject(new Error('Read-only preview does not change the paper API'))
+  return Promise.reject(new Error(zh.readOnlyError))
 }
 
 const GlobeView = lazy(() => import('./components/GlobeView').then(m => ({ default: m.GlobeView })))
@@ -32,7 +33,7 @@ function LiveClock() {
   }, [])
   return (
     <span className="text-xs tabular-nums text-neutral-400">
-      {time.toLocaleTimeString('en-US', { hour12: false })}
+      {time.toLocaleTimeString('zh-CN', { hour12: false })}
     </span>
   )
 }
@@ -49,11 +50,11 @@ function WindowPill({ window: w }: { window: BtcWindow }) {
 
   return (
     <div className={`flex items-center gap-2 px-2 py-1 border shrink-0 ${w.is_active ? 'border-amber-500/30 bg-amber-500/5' : 'border-neutral-800 bg-neutral-900/50'}`}>
-      {w.is_active && <span className="text-[9px] font-bold text-amber-400 uppercase">Live</span>}
-      {w.is_upcoming && <span className="text-[9px] font-medium text-blue-400 uppercase">Next</span>}
-      <span className="text-[10px] tabular-nums text-green-400">{(w.up_price * 100).toFixed(0)}c</span>
+      {w.is_active && <span className="text-[9px] font-bold text-amber-400 uppercase">{zh.windowLive}</span>}
+      {w.is_upcoming && <span className="text-[9px] font-medium text-blue-400 uppercase">{zh.windowNext}</span>}
+      <span className="text-[10px] tabular-nums text-green-400">{(w.up_price * 100).toFixed(0)}分</span>
       <span className="text-neutral-600 text-[10px]">/</span>
-      <span className="text-[10px] tabular-nums text-red-400">{(w.down_price * 100).toFixed(0)}c</span>
+      <span className="text-[10px] tabular-nums text-red-400">{(w.down_price * 100).toFixed(0)}分</span>
       <span className="text-[10px] tabular-nums text-neutral-500">{formatCountdown(countdown)}</span>
     </div>
   )
@@ -177,7 +178,7 @@ function App() {
             <div className="absolute inset-0 border-2 border-neutral-800 rounded-full" />
             <div className="absolute inset-0 border-2 border-transparent border-t-green-500 rounded-full animate-spin" />
           </div>
-          <div className="text-[10px] text-neutral-500 uppercase tracking-widest font-mono">Initializing</div>
+          <div className="text-[10px] text-neutral-500 uppercase tracking-widest font-mono">{zh.initializing}</div>
         </div>
       </div>
     )
@@ -187,12 +188,12 @@ function App() {
     return (
       <div className="h-screen bg-black flex items-center justify-center">
         <div className="text-center">
-          <div className="text-red-500 text-xs uppercase mb-2 tracking-wider">Connection Error</div>
+          <div className="text-red-500 text-xs uppercase mb-2 tracking-wider">{zh.connectionError}</div>
           <button
             onClick={() => refetch()}
             className="px-3 py-1.5 bg-neutral-900 border border-neutral-700 text-neutral-300 text-xs uppercase tracking-wider"
           >
-            Retry
+            {zh.retry}
           </button>
         </div>
       </div>
@@ -211,21 +212,21 @@ function App() {
 
         <div className="flex items-center gap-2 shrink-0">
           <h1 className="text-xs font-bold text-neutral-100 uppercase tracking-widest whitespace-nowrap font-mono">
-            TRADING TERMINAL
+            {zh.terminal}
           </h1>
           <span className={`px-1.5 py-0.5 text-[9px] font-bold uppercase ${
             stats.is_running
               ? 'bg-green-500/10 text-green-500 border border-green-500/20'
               : 'bg-neutral-800 text-neutral-500 border border-neutral-700'
           }`}>
-            {stats.is_running ? 'Live' : 'Idle'}
+            {stats.is_running ? zh.running : zh.idle}
           </span>
           <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-amber-500/10 text-amber-400 border border-amber-500/20">
-            Sim
+            {zh.sim}
           </span>
           {readOnlyPreview && (
             <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-sky-500/10 text-sky-300 border border-sky-500/20">
-              Preview
+              {zh.preview}
             </span>
           )}
         </div>
@@ -252,7 +253,7 @@ function App() {
               disabled={scanMutation.isPending}
               className="px-2.5 py-1 bg-neutral-900 border border-neutral-700 hover:border-neutral-600 text-neutral-300 text-[10px] uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
             >
-              {scanMutation.isPending ? 'Scanning...' : 'Scan'}
+              {scanMutation.isPending ? zh.scanning : zh.scan}
             </button>
           )}
           <LiveClock />
@@ -260,7 +261,7 @@ function App() {
       </motion.header>
 
       {/* ===== MAIN GRID ===== */}
-      <div className="flex-1 min-h-0 grid grid-cols-[300px_1fr_340px] grid-rows-[1fr] gap-0">
+      <div className="flex-1 min-h-0 grid grid-cols-[300px_1fr_420px] grid-rows-[1fr] gap-0">
 
         {/* ===== LEFT COLUMN ===== */}
         <div className="flex flex-col border-r border-neutral-800 min-h-0 overflow-hidden">
@@ -272,7 +273,7 @@ function App() {
               className="shrink-0 border-b border-neutral-800 px-2 py-2"
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Microstructure</span>
+                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.microstructure}</span>
                 <span className="text-[9px] text-neutral-600 tabular-nums">{micro.source}</span>
               </div>
               <MicrostructurePanel micro={micro} />
@@ -282,8 +283,8 @@ function App() {
           {/* Equity chart */}
           <div className="border-b border-neutral-800" style={{ height: '28%', minHeight: '120px' }}>
             <div className="px-2 py-1 border-b border-neutral-800 flex items-center justify-between shrink-0">
-              <span className="text-[10px] text-neutral-500 uppercase tracking-wider" title="Settled results only. Unrealized marks are not plotted.">
-                Equity · settled
+              <span className="text-[10px] text-neutral-500 uppercase tracking-wider" title={zh.equityTitle}>
+                {zh.equitySettled}
               </span>
               <span className={`text-[10px] tabular-nums ${stats.total_pnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                 {stats.total_pnl >= 0 ? '+' : ''}${stats.total_pnl.toFixed(0)}
@@ -302,8 +303,8 @@ function App() {
               className="shrink-0 border-b border-neutral-800 px-2 py-2"
             >
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Calibration</span>
-                <span className="text-[9px] text-neutral-600 tabular-nums">{calibration.total_with_outcome} settled</span>
+                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.calibration}</span>
+                <span className="text-[9px] text-neutral-600 tabular-nums">{calibration.total_with_outcome} {zh.settled}</span>
               </div>
               <CalibrationPanel calibration={calibration} />
             </motion.div>
@@ -329,7 +330,7 @@ function App() {
             <div className="absolute inset-0">
               <Suspense fallback={
                 <div className="w-full h-full flex items-center justify-center bg-black">
-                  <span className="text-[10px] text-neutral-600 uppercase tracking-wider">Loading Globe...</span>
+                  <span className="text-[10px] text-neutral-600 uppercase tracking-wider">{zh.loadingGlobe}</span>
                 </div>
               }>
                 <GlobeView forecasts={weatherForecasts} signals={weatherSignals} />
@@ -338,8 +339,8 @@ function App() {
             {/* Globe overlay: actionable count */}
             <div className="absolute top-2 left-2 z-10">
               <div className="px-2 py-1 bg-black/80 border border-neutral-800 text-[10px]">
-                <span className="text-neutral-500 uppercase tracking-wider mr-2">Markets</span>
-                <span className="text-amber-500 tabular-nums">{actionableCount} actionable</span>
+                <span className="text-neutral-500 uppercase tracking-wider mr-2">{zh.markets}</span>
+                <span className="text-amber-500 tabular-nums">{actionableCount} {zh.actionable}</span>
               </div>
             </div>
           </div>
@@ -349,7 +350,7 @@ function App() {
             {/* Edge Distribution */}
             <div className="border-r border-neutral-800 flex flex-col min-h-0">
               <div className="px-2 py-1 border-b border-neutral-800 shrink-0">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Edge Distribution</span>
+                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.edgeDistribution}</span>
               </div>
               <div className="flex-1 min-h-0 p-1">
                 <EdgeDistribution btcSignals={activeSignals} weatherSignals={weatherSignals} />
@@ -359,7 +360,7 @@ function App() {
             {/* BTC Windows */}
             <div className="border-r border-neutral-800 flex flex-col min-h-0">
               <div className="px-2 py-1 border-b border-neutral-800 shrink-0">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">BTC Windows</span>
+                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.btcWindows}</span>
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto p-1 space-y-1">
                 {windows.length > 0 ? (
@@ -367,7 +368,7 @@ function App() {
                     <WindowPill key={w.slug} window={w} />
                   ))
                 ) : (
-                  <div className="text-[10px] text-neutral-600 p-2">No active windows</div>
+                  <div className="text-[10px] text-neutral-600 p-2">{zh.noWindows}</div>
                 )}
               </div>
             </div>
@@ -375,8 +376,8 @@ function App() {
             {/* Weather Forecasts */}
             <div className="flex flex-col min-h-0">
               <div className="px-2 py-1 border-b border-neutral-800 flex items-center justify-between shrink-0">
-                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Weather</span>
-                <span className="px-1 py-0.5 text-[8px] font-bold uppercase bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">WX</span>
+                <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.weather}</span>
+                <span className="px-1 py-0.5 text-[8px] font-bold uppercase bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">{zh.weather}</span>
               </div>
               <div className="flex-1 min-h-0 overflow-y-auto">
                 <WeatherPanel forecasts={weatherForecasts} signals={weatherSignals} />
@@ -390,11 +391,11 @@ function App() {
           {/* Signals - top portion */}
           <div className="flex flex-col min-h-0" style={{ height: '50%' }}>
             <div className="px-2 py-1 border-b border-neutral-800 flex items-center justify-between shrink-0">
-              <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Signals</span>
+              <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.signals}</span>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-amber-400 tabular-nums">{activeSignals.length} BTC</span>
                 {weatherSignals.length > 0 && (
-                  <span className="text-[10px] text-cyan-400 tabular-nums">{weatherSignals.length} WX</span>
+                  <span className="text-[10px] text-cyan-400 tabular-nums">{weatherSignals.length} {zh.weather}</span>
                 )}
               </div>
             </div>
@@ -412,7 +413,7 @@ function App() {
           {/* Trades */}
           <div className="flex flex-col min-h-0 border-t border-neutral-800" style={{ height: '50%' }}>
             <div className="px-2 py-1 border-b border-neutral-800 flex items-center justify-between shrink-0">
-              <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Trades</span>
+              <span className="text-[10px] text-neutral-500 uppercase tracking-wider">{zh.tradesPanel}</span>
               <span className="text-[10px] text-neutral-600 tabular-nums">{recentTrades.length}</span>
             </div>
             <div className="flex-1 overflow-y-auto min-h-0">
@@ -426,15 +427,15 @@ function App() {
       <footer className="shrink-0 border-t border-neutral-800 px-3 py-0.5 flex items-center justify-between">
         <span className="text-[10px] text-neutral-700 font-mono">
           {readOnlyPreview
-            ? `Read-only preview · ${apiOrigin().replace(/^https?:\/\//, '')} · open P&L is a mark, not bankroll`
+            ? `${zh.footerPreview} · ${apiOrigin().replace(/^https?:\/\//, '')} · ${zh.footerMark}`
             : 'Binance/Coinbase | Open-Meteo | Polymarket + Kalshi'}
         </span>
         <div className="flex items-center gap-3">
           <RefreshBar interval={10000} />
-          <span className="text-[10px] text-neutral-700 font-mono">BTC 5-min + Weather Temp</span>
+          <span className="text-[10px] text-neutral-700 font-mono">{zh.footerProducts}</span>
           <div className="flex items-center gap-1">
             <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
-            <span className="text-[10px] text-neutral-600 font-mono">Connected</span>
+            <span className="text-[10px] text-neutral-600 font-mono">{zh.connected}</span>
           </div>
         </div>
       </footer>

@@ -10,6 +10,7 @@ import {
 } from 'recharts'
 import { motion } from 'framer-motion'
 import type { EquityPoint } from '../types'
+import { zh } from '../zh'
 
 interface Props {
   data: EquityPoint[]
@@ -35,17 +36,17 @@ export function EquityChart({ data, initialBankroll }: Props) {
   if (data.length === 0) {
     return (
       <div className="h-full flex flex-col items-center justify-center text-neutral-600">
-        <p className="text-xs">No trade history</p>
-        <p className="text-[10px] mt-0.5">Chart appears after settled trades</p>
+        <p className="text-xs">{zh.noHistory}</p>
+        <p className="text-[10px] mt-0.5">{zh.chartAfterSettle}</p>
       </div>
     )
   }
 
   const chartData = [
-    { timestamp: 'Start', pnl: 0, bankroll: initialBankroll },
+    { timestamp: zh.chartStart, pnl: 0, bankroll: initialBankroll },
     ...data.map(d => ({
       ...d,
-      timestamp: new Date(d.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      timestamp: new Date(d.timestamp).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
     }))
   ]
 

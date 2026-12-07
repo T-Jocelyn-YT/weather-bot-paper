@@ -1,6 +1,8 @@
-import { useEffect, useRef, useMemo, useCallback } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Globe from 'react-globe.gl'
 import type { WeatherForecast, WeatherSignal } from '../types'
+import earthNightUrl from '../assets/earth-night.jpg'
+import { zh } from '../zh'
 
 interface Props {
   forecasts: WeatherForecast[]
@@ -27,6 +29,9 @@ const CITIES: Record<string, { lat: number; lng: number; name: string }> = {
 
 export function GlobeView({ forecasts, signals }: Props) {
   const globeRef = useRef<any>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const pointed = useRef(false)
+  const [size, setSize] = useState({ width: 0, height: 0 })
 
   const markers: CityMarker[] = useMemo(() => {
     return Object.entries(CITIES).map(([key, city]) => {
@@ -51,14 +56,35 @@ export function GlobeView({ forecasts, signals }: Props) {
     })
   }, [forecasts, signals])
 
-  useEffect(() => {
-    if (globeRef.current) {
-      globeRef.current.pointOfView({ lat: 39.5, lng: -98.35, altitude: 2.2 }, 1000)
-      globeRef.current.controls().autoRotate = true
-      globeRef.current.controls().autoRotateSpeed = 0.3
-      globeRef.current.controls().enableZoom = false
+  useLayoutEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const measure = () => {
+      const width = Math.round(el.clientWidth)
+      const height = Math.round(el.clientHeight)
+      setSize(prev => (prev.width === width && prev.height === height ? prev : { width, height }))
     }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [])
+
+  const aim = useCallback(() => {
+    const globe = globeRef.current
+    if (!globe || pointed.current) return
+    globe.pointOfView({ lat: 39.5, lng: -98.35, altitude: 2.2 }, 1000)
+    const controls = globe.controls?.()
+    if (!controls) return
+    controls.autoRotate = true
+    controls.autoRotateSpeed = 0.3
+    controls.enableZoom = false
+    pointed.current = true
+  }, [])
+
+  useEffect(() => {
+    aim()
+  }, [aim, size.width, size.height])
 
   const handleInteraction = useCallback(() => {
     if (globeRef.current) {
@@ -113,21 +139,30 @@ export function GlobeView({ forecasts, signals }: Props) {
     return el
   }, [])
 
+  const ready = size.width > 0 && size.height > 0
+
   return (
-    <div className="globe-container w-full h-full">
-      <Globe
-        ref={globeRef}
-        globeImageUrl="//unpkg.com/three-globe/example/img/earth-night.jpg"
-        backgroundColor="rgba(0,0,0,0)"
-        atmosphereColor="#1a1a2e"
-        atmosphereAltitude={0.15}
-        htmlElementsData={markers}
-        htmlElement={markerElement}
-        htmlAltitude={0.01}
-        onGlobeClick={handleInteraction}
-        width={undefined}
-        height={undefined}
-      />
+    <div ref={wrapRef} className="globe-container w-full h-full">
+      {ready ? (
+        <Globe
+          ref={globeRef}
+          globeImageUrl={earthNightUrl}
+          backgroundColor="rgba(0,0,0,0)"
+          atmosphereColor="#1a1a2e"
+          atmosphereAltitude={0.15}
+          htmlElementsData={markers}
+          htmlElement={markerElement}
+          htmlAltitude={0.01}
+          onGlobeReady={aim}
+          onGlobeClick={handleInteraction}
+          width={size.width}
+          height={size.height}
+        />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center">
+          <span className="text-[10px] text-neutral-600 uppercase tracking-wider">{zh.loadingGlobe}</span>
+        </div>
+      )}
     </div>
   )
 }

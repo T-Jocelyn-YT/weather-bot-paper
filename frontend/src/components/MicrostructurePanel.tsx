@@ -1,4 +1,5 @@
 import type { Microstructure } from '../types'
+import { zh } from '../zh'
 
 interface Props {
   micro: Microstructure
@@ -44,9 +45,9 @@ function RsiGauge({ value }: { value: number }) {
           x="38" y="48" textAnchor="middle"
           fill="#525252"
           fontSize="8" fontWeight="500"
-          textDecoration="uppercase"
+          fontFamily="Microsoft YaHei, PingFang SC, Noto Sans SC, sans-serif"
         >
-          RSI
+          {zh.rsi}
         </text>
       </svg>
     </div>
@@ -88,7 +89,7 @@ export function MicrostructurePanel({ micro }: Props) {
       <RsiGauge value={micro.rsi} />
       <div className="flex-1 space-y-2 pt-1">
         <MeterBar
-          label="Momentum"
+          label={zh.momentum}
           value={micro.momentum_5m}
           min={-0.2}
           max={0.2}
@@ -96,7 +97,7 @@ export function MicrostructurePanel({ micro }: Props) {
           format={v => `${v >= 0 ? '+' : ''}${v.toFixed(4)}%`}
         />
         <MeterBar
-          label="VWAP Dev"
+          label={zh.vwap}
           value={micro.vwap_deviation}
           min={-0.2}
           max={0.2}
@@ -104,7 +105,7 @@ export function MicrostructurePanel({ micro }: Props) {
           format={v => `${v >= 0 ? '+' : ''}${v.toFixed(4)}%`}
         />
         <MeterBar
-          label="SMA Cross"
+          label={zh.sma}
           value={micro.sma_crossover}
           min={-0.1}
           max={0.1}
@@ -112,7 +113,7 @@ export function MicrostructurePanel({ micro }: Props) {
           format={v => `${v >= 0 ? '+' : ''}${v.toFixed(4)}`}
         />
         <MeterBar
-          label="Volatility"
+          label={zh.volatility}
           value={micro.volatility}
           min={0}
           max={0.1}

@@ -1,5 +1,6 @@
 import type { WeatherForecast, WeatherSignal } from '../types'
 import { platformStyles } from '../utils'
+import { cityLabel, zh } from '../zh'
 
 interface Props {
   forecasts: WeatherForecast[]
@@ -20,7 +21,7 @@ export function WeatherPanel({ forecasts, signals }: Props) {
   if (forecasts.length === 0 && signals.length === 0) {
     return (
       <div className="h-full flex items-center justify-center text-neutral-600 text-[10px]">
-        No weather data
+        {zh.noWeather}
       </div>
     )
   }
@@ -48,13 +49,13 @@ export function WeatherPanel({ forecasts, signals }: Props) {
               actionable.length > 0 ? 'border-l-2 border-l-green-500 bg-green-500/5' : 'border-l-2 border-l-transparent'
             }`}
           >
-            <div className="w-12 shrink-0">
-              <div className="text-[10px] font-medium text-neutral-300">{f.city_name}</div>
+            <div className="w-14 shrink-0">
+              <div className="text-[10px] font-medium text-neutral-300">{cityLabel(f.city_key, f.city_name)}</div>
             </div>
             <div className="flex-1 flex items-center gap-3 text-[10px] tabular-nums">
               <span className="text-neutral-300">
-                {f.mean_high.toFixed(0)}F
-                <span className="text-neutral-600 ml-0.5">+/-{f.std_high.toFixed(0)}</span>
+                {f.mean_high.toFixed(0)}°F
+                <span className="text-neutral-600 ml-0.5">±{f.std_high.toFixed(0)}</span>
               </span>
               <AgreementBar value={f.ensemble_agreement} />
               <span className={`${f.ensemble_agreement > 0.7 ? 'text-green-500' : 'text-amber-500'}`}>
