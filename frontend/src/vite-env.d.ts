@@ -2,6 +2,8 @@
 
 interface ImportMetaEnv {
   readonly VITE_API_URL: string
+  readonly VITE_PREVIEW_READONLY?: string
+  readonly VITE_MAPBOX_TOKEN?: string
 }
 
 interface ImportMeta {

@@ -1,7 +1,7 @@
-import { useState, useEffect, Suspense, lazy } from 'react'
+import { useState, useEffect, useMemo, Suspense, lazy } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { fetchDashboard, runScan, simulateTrade, startBot, stopBot } from './api'
+import { apiOrigin, fetchDashboard, fetchPendingTrades, runScan, simulateTrade, startBot, stopBot } from './api'
 import { StatsCards } from './components/StatsCards'
 import { SignalsTable } from './components/SignalsTable'
 import { TradesTable } from './components/TradesTable'
@@ -11,8 +11,16 @@ import { MicrostructurePanel } from './components/MicrostructurePanel'
 import { CalibrationPanel } from './components/CalibrationPanel'
 import { WeatherPanel } from './components/WeatherPanel'
 import { EdgeDistribution } from './components/EdgeDistribution'
+import { fetchMarketQuotes } from './quotes'
+import { isUnsettled, mergeQuotes, quotesFromWindows, summarizeUnrealized } from './unrealized'
 import { formatCountdown } from './utils'
 import type { BtcWindow } from './types'
+
+const readOnlyPreview = import.meta.env.VITE_PREVIEW_READONLY === 'true'
+
+function refusePreviewWrite<T>(): Promise<T> {
+  return Promise.reject(new Error('Read-only preview does not change the paper API'))
+}
 
 const GlobeView = lazy(() => import('./components/GlobeView').then(m => ({ default: m.GlobeView })))
 
@@ -80,23 +88,29 @@ function App() {
   })
 
   const scanMutation = useMutation({
-    mutationFn: runScan,
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : runScan,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   })
 
   const tradeMutation = useMutation({
-    mutationFn: simulateTrade,
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : simulateTrade,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   })
 
   const startMutation = useMutation({
-    mutationFn: startBot,
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : startBot,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   })
 
   const stopMutation = useMutation({
-    mutationFn: stopBot,
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : stopBot,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+  })
+
+  const pendingQuery = useQuery({
+    queryKey: ['pending-trades'],
+    queryFn: () => fetchPendingTrades(500),
+    refetchInterval: 15000,
   })
 
   const activeSignals = data?.active_signals ?? []
@@ -106,6 +120,40 @@ function App() {
   const windows = data?.windows ?? []
   const weatherSignals = data?.weather_signals ?? []
   const weatherForecasts = data?.weather_forecasts ?? []
+
+  const openTrades = useMemo(() => {
+    const source = pendingQuery.data ?? recentTrades
+    return source.filter(isUnsettled)
+  }, [pendingQuery.data, recentTrades])
+
+  const openIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const trade of openTrades) {
+      if (trade.market_ticker) ids.add(String(trade.market_ticker))
+    }
+    for (const trade of recentTrades) {
+      if (isUnsettled(trade) && trade.market_ticker) ids.add(String(trade.market_ticker))
+    }
+    return [...ids].sort()
+  }, [openTrades, recentTrades])
+
+  const quotesQuery = useQuery({
+    queryKey: ['market-quotes', openIds],
+    queryFn: () => fetchMarketQuotes(openIds),
+    enabled: openIds.length > 0,
+    refetchInterval: 15000,
+    staleTime: 10000,
+  })
+
+  const quotes = useMemo(
+    () => mergeQuotes(quotesFromWindows(windows), quotesQuery.data ?? {}),
+    [windows, quotesQuery.data]
+  )
+
+  const unrealized = useMemo(
+    () => summarizeUnrealized(openTrades, quotes),
+    [openTrades, quotes]
+  )
 
   const stats = data?.stats ?? {
     is_running: false,
@@ -175,6 +223,11 @@ function App() {
           <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-amber-500/10 text-amber-400 border border-amber-500/20">
             Sim
           </span>
+          {readOnlyPreview && (
+            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase bg-sky-500/10 text-sky-300 border border-sky-500/20">
+              Preview
+            </span>
+          )}
         </div>
 
         {btcPrice && (
@@ -190,16 +243,18 @@ function App() {
 
         <div className="flex-1" />
 
-        <StatsCards stats={stats} />
+        <StatsCards stats={stats} unrealized={unrealized} />
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => scanMutation.mutate()}
-            disabled={scanMutation.isPending}
-            className="px-2.5 py-1 bg-neutral-900 border border-neutral-700 hover:border-neutral-600 text-neutral-300 text-[10px] uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
-          >
-            {scanMutation.isPending ? 'Scanning...' : 'Scan'}
-          </button>
+          {!readOnlyPreview && (
+            <button
+              onClick={() => scanMutation.mutate()}
+              disabled={scanMutation.isPending}
+              className="px-2.5 py-1 bg-neutral-900 border border-neutral-700 hover:border-neutral-600 text-neutral-300 text-[10px] uppercase tracking-wider transition-colors disabled:opacity-50 whitespace-nowrap"
+            >
+              {scanMutation.isPending ? 'Scanning...' : 'Scan'}
+            </button>
+          )}
           <LiveClock />
         </div>
       </motion.header>
@@ -227,7 +282,9 @@ function App() {
           {/* Equity chart */}
           <div className="border-b border-neutral-800" style={{ height: '28%', minHeight: '120px' }}>
             <div className="px-2 py-1 border-b border-neutral-800 flex items-center justify-between shrink-0">
-              <span className="text-[10px] text-neutral-500 uppercase tracking-wider">Equity</span>
+              <span className="text-[10px] text-neutral-500 uppercase tracking-wider" title="Settled results only. Unrealized marks are not plotted.">
+                Equity · settled
+              </span>
               <span className={`text-[10px] tabular-nums ${stats.total_pnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
                 {stats.total_pnl >= 0 ? '+' : ''}${stats.total_pnl.toFixed(0)}
               </span>
@@ -258,9 +315,9 @@ function App() {
               isRunning={stats.is_running}
               lastRun={stats.last_run}
               stats={{ total_trades: stats.total_trades, total_pnl: stats.total_pnl }}
-              onStart={() => startMutation.mutate()}
-              onStop={() => stopMutation.mutate()}
-              onScan={() => scanMutation.mutate()}
+              onStart={readOnlyPreview ? undefined : () => startMutation.mutate()}
+              onStop={readOnlyPreview ? undefined : () => stopMutation.mutate()}
+              onScan={readOnlyPreview ? undefined : () => scanMutation.mutate()}
             />
           </div>
         </div>
@@ -347,6 +404,7 @@ function App() {
                 weatherSignals={weatherSignals}
                 onSimulateTrade={(ticker) => tradeMutation.mutate(ticker)}
                 isSimulating={tradeMutation.isPending}
+                allowTrade={!readOnlyPreview}
               />
             </div>
           </div>
@@ -358,7 +416,7 @@ function App() {
               <span className="text-[10px] text-neutral-600 tabular-nums">{recentTrades.length}</span>
             </div>
             <div className="flex-1 overflow-y-auto min-h-0">
-              <TradesTable trades={recentTrades} />
+              <TradesTable trades={recentTrades} quotes={quotes} />
             </div>
           </div>
         </div>
@@ -367,7 +425,9 @@ function App() {
       {/* ===== FOOTER ===== */}
       <footer className="shrink-0 border-t border-neutral-800 px-3 py-0.5 flex items-center justify-between">
         <span className="text-[10px] text-neutral-700 font-mono">
-          Binance/Coinbase | Open-Meteo | Polymarket + Kalshi
+          {readOnlyPreview
+            ? `Read-only preview · ${apiOrigin().replace(/^https?:\/\//, '')} · open P&L is a mark, not bankroll`
+            : 'Binance/Coinbase | Open-Meteo | Polymarket + Kalshi'}
         </span>
         <div className="flex items-center gap-3">
           <RefreshBar interval={10000} />

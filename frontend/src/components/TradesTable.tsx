@@ -4,15 +4,46 @@ import { useState, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import type { Trade } from '../types'
 import { platformStyles } from '../utils'
+import { floatingPnl, formatMarkPnl, isUnsettled, type SideQuote } from '../unrealized'
 
 interface Props {
   trades: Trade[]
+  quotes?: Record<string, SideQuote | undefined>
 }
 
 type SortKey = 'timestamp' | 'size' | 'pnl' | 'result'
 type SortDir = 'asc' | 'desc'
 
-export function TradesTable({ trades }: Props) {
+function pnlSortValue(trade: Trade, quotes: Record<string, SideQuote | undefined>): number | null {
+  if (!isUnsettled(trade)) return trade.pnl
+  return floatingPnl(trade, quotes[trade.market_ticker])
+}
+
+function PnlCell({ trade, quote }: { trade: Trade; quote: SideQuote | undefined }) {
+  if (!isUnsettled(trade)) {
+    if (trade.pnl == null) return <span />
+    return (
+      <span className={`font-semibold tabular-nums ${trade.pnl >= 0 ? 'text-green-500' : 'text-red-500'}`}>
+        {trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(0)}
+      </span>
+    )
+  }
+
+  const mark = floatingPnl(trade, quote)
+  if (mark == null) return <span title="No current price" />
+
+  return (
+    <span
+      className="inline-flex flex-col items-end leading-none"
+      title="Unsettled mark: size × (current Yes/No price − entry). Not booked to bankroll."
+    >
+      <span className="font-semibold tabular-nums text-amber-400">{formatMarkPnl(mark)}</span>
+      <span className="text-[8px] uppercase tracking-wide text-amber-500/80">unsettled</span>
+    </span>
+  )
+}
+
+export function TradesTable({ trades, quotes = {} }: Props) {
   const [sortKey, setSortKey] = useState<SortKey>('timestamp')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
 
@@ -35,8 +66,16 @@ export function TradesTable({ trades }: Props) {
           break
         case 'size':
           aVal = a.size; bVal = b.size; break
-        case 'pnl':
-          aVal = a.pnl ?? 0; bVal = b.pnl ?? 0; break
+        case 'pnl': {
+          const aPnl = pnlSortValue(a, quotes)
+          const bPnl = pnlSortValue(b, quotes)
+          if (aPnl == null && bPnl == null) return 0
+          if (aPnl == null) return 1
+          if (bPnl == null) return -1
+          aVal = aPnl
+          bVal = bPnl
+          break
+        }
         case 'result':
           aVal = a.result; bVal = b.result; break
         default: return 0
@@ -48,7 +87,7 @@ export function TradesTable({ trades }: Props) {
       }
       return sortDir === 'asc' ? aVal - (bVal as number) : (bVal as number) - aVal
     })
-  }, [trades, sortKey, sortDir])
+  }, [trades, quotes, sortKey, sortDir])
 
   const SortIcon = ({ column }: { column: SortKey }) => {
     if (sortKey !== column) return <ArrowUpDown className="w-2.5 h-2.5 text-neutral-600" />
@@ -151,15 +190,7 @@ export function TradesTable({ trades }: Props) {
                   ${trade.size.toFixed(0)}
                 </td>
                 <td className="py-1 px-1.5 text-right">
-                  {trade.pnl !== null ? (
-                    <span className={`font-semibold tabular-nums ${
-                      trade.pnl >= 0 ? 'text-green-500' : 'text-red-500'
-                    }`}>
-                      {trade.pnl >= 0 ? '+' : ''}${trade.pnl.toFixed(0)}
-                    </span>
-                  ) : (
-                    <span className="text-neutral-600">-</span>
-                  )}
+                  <PnlCell trade={trade} quote={quotes[trade.market_ticker]} />
                 </td>
                 <td className="py-1 px-1.5 text-right text-[10px] text-neutral-600 tabular-nums">
                   {formatDistanceToNow(new Date(trade.timestamp), { addSuffix: false })}

@@ -29,6 +29,30 @@ npm run dev
 
 Open http://127.0.0.1:8742 . Leave `VITE_API_URL` empty. Vite proxies `/api` and `/ws` to port 8741.
 
+## Preview against the live paper API
+
+Production serves JSON only. This builds a static dashboard that reads that API in the browser. It does not deploy anything and it does not change the paper bot.
+
+```bash
+cd frontend
+npm install
+npm run build:preview
+cd dist
+python3 -m http.server 4173
+```
+
+Open http://127.0.0.1:4173 . `frontend/.env.preview` points the build at `https://weather-bot-paper-production.up.railway.app` and sets `VITE_PREVIEW_READONLY`, so scan, start, pause, and trade are omitted. Those actions would post to the live API.
+
+Unsettled P&L is computed in the browser from public Polymarket outcome prices (Yes for Yes/Up, No for No/Down): size × (current price − entry). The paper API's current BTC window quotes fill in if that lookup misses. Blank means no quote. Bankroll, settled P&L, and the equity curve still change only when a trade is settled.
+
+## Windows app
+
+`WeatherBotPaper.exe` is that same read-only preview as a double-clickable 64-bit Windows app. It includes its own browser, so it does not need WebView2, Node, Python, or a terminal. It reads `https://weather-bot-paper-production.up.railway.app` and cannot scan, start, pause, or trade.
+
+Windows may show SmartScreen ("Windows protected your PC") because the file is not code-signed. Choose More info, then Run anyway.
+
+Rebuild the exe from this repo with `desktop/pack-windows.sh`. That script is for producing the file. Opening the app does not run it.
+
 Leave every secret in `.env.example` empty. Do not add a Kalshi private key, a Polymarket secret, or a wallet.
 
 The scheduler scans BTC 5-minute markets at startup and every 60 seconds, and scans weather at startup and every 5 minutes. `GET /api/dashboard` does not start those scans. It returns the last finished snapshot, plus paper stats and trades from SQLite.
