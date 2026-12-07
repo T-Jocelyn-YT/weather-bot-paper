@@ -22,6 +22,7 @@ export const zh = {
   scanning: '扫描中…',
   microstructure: '微观结构',
   momentum: '动量',
+  momentum15m: '15分钟',
   vwap: '均价偏离',
   sma: '均线交叉',
   volatility: '波动率',

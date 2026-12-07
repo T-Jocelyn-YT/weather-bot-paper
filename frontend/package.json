@@ -8,7 +8,7 @@
     "build": "tsc && vite build",
     "build:preview": "tsc && vite build --mode preview",
     "preview": "vite preview",
-    "test:unrealized": "node --experimental-strip-types --test test/unrealized.test.ts test/zh.test.ts"
+    "test:unrealized": "node --experimental-strip-types --test test/unrealized.test.ts test/zh.test.ts test/titleBar.test.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.17.9",
