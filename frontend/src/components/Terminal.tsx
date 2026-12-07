@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Play, Pause, RefreshCw } from 'lucide-react'
 import { apiOrigin } from '../api'
+import { translateLog, zh } from '../zh'
 
 interface LogEntry {
   timestamp: string
@@ -57,7 +58,7 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
           setLogs(prev => [...prev, {
             timestamp: new Date().toISOString(),
             type: 'success',
-            message: 'WebSocket connected'
+            message: zh.socketConnected
           }])
         }
 
@@ -126,7 +127,7 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
 
   const formatTime = (timestamp: string) => {
     try {
-      return new Date(timestamp).toLocaleTimeString('en-US', { hour12: false })
+      return new Date(timestamp).toLocaleTimeString('zh-CN', { hour12: false })
     } catch {
       return '--:--:--'
     }
@@ -145,12 +146,12 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
 
   const getTypePrefix = (type: LogEntry['type']) => {
     switch (type) {
-      case 'success': return '[OK]'
-      case 'error': return '[ERR]'
-      case 'warning': return '[WARN]'
-      case 'data': return '[DATA]'
-      case 'trade': return '[TRADE]'
-      default: return '[INFO]'
+      case 'success': return zh.logOk
+      case 'error': return zh.logErr
+      case 'warning': return zh.logWarn
+      case 'data': return zh.logData
+      case 'trade': return zh.logTrade
+      default: return zh.logInfo
     }
   }
 
@@ -164,19 +165,19 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
             <div className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
             <div className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
           </div>
-          <span className="text-[10px] text-neutral-500 uppercase tracking-wider ml-2">System Log</span>
+          <span className="text-[10px] text-neutral-500 uppercase tracking-wider ml-2">{zh.systemLog}</span>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             <div className={`w-1.5 h-1.5 rounded-full ${wsConnected ? 'bg-green-500' : 'bg-amber-500'}`} />
             <span className="text-[10px] text-neutral-600">
-              {wsConnected ? 'WS' : 'POLL'}
+              {wsConnected ? zh.push : zh.poll}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             {isRunning && <div className="live-dot" />}
             <span className="text-[10px] text-neutral-600">
-              {isRunning ? 'LIVE' : 'IDLE'}
+              {isRunning ? zh.running : zh.idle}
             </span>
           </div>
         </div>
@@ -185,7 +186,7 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
       {/* Log content */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3 space-y-0.5 min-h-0">
         {logs.length === 0 ? (
-          <div className="text-neutral-600 text-xs">Waiting for events...</div>
+          <div className="text-neutral-600 text-xs">{zh.waitingEvents}</div>
         ) : (
           logs.map((log, i) => (
             <div key={i} className="flex gap-2 text-xs leading-relaxed">
@@ -196,7 +197,7 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
                 {getTypePrefix(log.type)}
               </span>
               <span className={getTypeColor(log.type)}>
-                {log.message}
+                {translateLog(log.message)}
               </span>
             </div>
           ))
@@ -225,7 +226,7 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
               }`}
             >
               {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-              {isRunning ? 'Pause' : 'Start'}
+              {isRunning ? zh.pause : zh.start}
             </button>
           )}
           {onScan && (
@@ -234,16 +235,16 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
               className="flex items-center gap-1.5 px-2 py-1 text-[10px] uppercase tracking-wider border border-blue-500/30 text-blue-500 hover:bg-blue-500/10 transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
-              Scan
+              {zh.scan}
             </button>
           )}
         </div>
         <div className="flex items-center gap-4">
           <span className="text-[10px] text-neutral-600">
-            {lastRun ? `Last: ${formatTime(lastRun)}` : 'No scans'}
+            {lastRun ? `${zh.lastRun} ${formatTime(lastRun)}` : zh.noScans}
           </span>
           <span className="text-[10px] text-neutral-600 tabular-nums">
-            {logs.length} entries
+            {logs.length} {zh.entries}
           </span>
         </div>
       </div>

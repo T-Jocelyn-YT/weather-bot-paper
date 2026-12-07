@@ -13,7 +13,7 @@ function dashboardDir() {
 async function createWindow() {
   const root = dashboardDir()
   if (!fs.existsSync(path.join(root, 'index.html'))) {
-    throw new Error(`Dashboard files are missing (${root})`)
+    throw new Error(`缺少仪表盘文件（${root}）`)
   }
 
   const started = await startDashboardServer(root)
@@ -25,7 +25,7 @@ async function createWindow() {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#000000',
-    title: 'Weather Bot Paper',
+    title: '天气机器人 · 纸面预览',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -61,7 +61,7 @@ if (!gotLock) {
   })
 
   app.whenReady().then(createWindow).catch((err) => {
-    dialog.showErrorBox('Weather Bot Paper', err && err.message ? err.message : String(err))
+    dialog.showErrorBox('天气机器人 · 纸面预览', err && err.message ? err.message : String(err))
     app.quit()
   })
 

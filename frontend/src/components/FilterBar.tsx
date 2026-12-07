@@ -1,4 +1,5 @@
 import { Search, X } from 'lucide-react'
+import { zh } from '../zh'
 
 export interface FilterState {
   search: string
@@ -12,10 +13,10 @@ interface Props {
 }
 
 const STATUSES = [
-  { value: 'all', label: 'All Status' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'win', label: 'Won' },
-  { value: 'loss', label: 'Lost' }
+  { value: 'all', label: zh.allStatus },
+  { value: 'pending', label: zh.pending },
+  { value: 'win', label: zh.winResult },
+  { value: 'loss', label: zh.lossResult }
 ] as const
 
 export function FilterBar({ filters, onFilterChange, showStatus = false }: Props) {
@@ -31,7 +32,7 @@ export function FilterBar({ filters, onFilterChange, showStatus = false }: Props
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-600" />
         <input
           type="text"
-          placeholder="Search..."
+          placeholder={zh.search}
           value={filters.search}
           onChange={(e) => onFilterChange({ ...filters, search: e.target.value })}
           className="w-full pl-10 pr-4 py-2 bg-neutral-950 border border-neutral-800 text-sm text-neutral-300 placeholder-neutral-600 focus:outline-none focus:border-neutral-600 transition-colors"
@@ -63,7 +64,7 @@ export function FilterBar({ filters, onFilterChange, showStatus = false }: Props
           className="flex items-center gap-1.5 px-3 py-2 text-xs text-neutral-500 hover:text-neutral-300 border border-neutral-800 hover:border-neutral-600 transition-colors"
         >
           <X className="w-3 h-3" />
-          Clear
+          {zh.clear}
         </button>
       )}
     </div>

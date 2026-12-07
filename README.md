@@ -47,7 +47,7 @@ Unsettled P&L is computed in the browser from public Polymarket outcome prices (
 
 ## Windows app
 
-`WeatherBotPaper.exe` is that same read-only preview as a double-clickable 64-bit Windows app. It includes its own browser, so it does not need WebView2, Node, Python, or a terminal. It reads `https://weather-bot-paper-production.up.railway.app` and cannot scan, start, pause, or trade.
+`WeatherBotPaper.exe` is that same read-only preview as a double-clickable 64-bit Windows app. It includes its own browser, so it does not need WebView2, Node, Python, or a terminal. It reads `https://weather-bot-paper-production.up.railway.app` and cannot scan, start, pause, or trade. The window is in Simplified Chinese. The night-earth globe uses the original city markers and a copy of the earth-night texture packaged inside the app, so that picture does not load from the network.
 
 Windows may show SmartScreen ("Windows protected your PC") because the file is not code-signed. Choose More info, then Run anyway.
 
