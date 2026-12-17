@@ -9,20 +9,42 @@ interface Props {
   unrealized?: UnrealizedSummary
 }
 
+function formatBank(value: number): string {
+  if (Math.abs(value) >= 1000) return `$${(value / 1000).toFixed(1)}K`
+  if (Number.isInteger(value)) return `$${value.toFixed(0)}`
+  return `$${value.toFixed(2)}`
+}
+
 export function StatsCards({ stats, unrealized }: Props) {
   const winRate = stats.total_trades > 0 ? (stats.winning_trades / stats.total_trades * 100) : 0
   const returnPercent = stats.bankroll - stats.total_pnl > 0
     ? ((stats.total_pnl / (stats.bankroll - stats.total_pnl)) * 100)
     : 0
+  const showBooks = typeof stats.btc_bankroll === 'number' && typeof stats.weather_bankroll === 'number'
 
   return (
     <div className="flex items-center gap-3">
       <motion.div className="flex items-center gap-1.5" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
         <span className="text-[10px] text-neutral-600 uppercase">{zh.bank}</span>
         <span className="text-sm font-semibold tabular-nums text-neutral-100">
-          ${stats.bankroll >= 1000 ? (stats.bankroll / 1000).toFixed(1) + 'K' : stats.bankroll.toFixed(0)}
+          {formatBank(stats.bankroll)}
         </span>
       </motion.div>
+
+      {showBooks && (
+        <>
+          <motion.div className="flex items-center gap-1.5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} title={zh.btcBook}>
+            <span className={`w-1.5 h-1.5 rounded-full ${stats.btc_is_running ? 'bg-green-500' : 'bg-neutral'}`} />
+            <span className="text-[10px] text-neutral-500 uppercase">BTC</span>
+            <span className="text-sm font-semibold tabular-nums text-neutral-100">{formatBank(stats.btc_bankroll as number)}</span>
+          </motion.div>
+          <motion.div className="flex items-center gap-1.5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} title={zh.weatherBook}>
+            <span className={`w-1.5 h-1.5 rounded-full ${stats.weather_is_running ? 'bg-cyan-400' : 'bg-neutral'}`} />
+            <span className="text-[10px] text-neutral-500 uppercase">{zh.weather}</span>
+            <span className="text-sm font-semibold tabular-nums text-neutral-100">{formatBank(stats.weather_bankroll as number)}</span>
+          </motion.div>
+        </>
+      )}
 
       <div className="w-px h-3 bg-neutral-800" />
 

@@ -75,6 +75,15 @@ export interface BotStats {
   total_pnl: number
   is_running: boolean
   last_run: string | null
+  /** Present once the API reports separate books. Older payloads omit them. */
+  btc_bankroll?: number
+  weather_bankroll?: number
+  btc_total_pnl?: number
+  weather_total_pnl?: number
+  btc_total_trades?: number
+  weather_total_trades?: number
+  btc_is_running?: boolean
+  weather_is_running?: boolean
 }
 
 export interface EquityPoint {

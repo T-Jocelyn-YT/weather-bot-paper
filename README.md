@@ -57,6 +57,14 @@ Leave every secret in `.env.example` empty. Do not add a Kalshi private key, a P
 
 The scheduler scans BTC 5-minute markets at startup and every 60 seconds, and scans weather at startup and every 5 minutes. `GET /api/dashboard` does not start those scans. It returns the last finished snapshot, plus paper stats and trades from SQLite.
 
+BTC and weather keep separate paper cash, each starting at 50 on a new database, and separate run switches. `POST /api/bot/start` and `POST /api/bot/stop` still move both books. `POST /api/bot/btc/start`, `POST /api/bot/btc/stop`, `POST /api/bot/weather/start`, and `POST /api/bot/weather/stop` move one book. `/api/stats` still returns `bankroll` and `is_running`, and also returns each book's cash and switch.
+
+## Database file
+
+`DATABASE_URL` selects the database. The default `sqlite:///./tradingbot.db` is a file in the process working directory. Startup creates missing tables and adds missing columns. It does not delete trades, and it does not replace an existing bankroll with a fresh one.
+
+On a host whose working directory is ephemeral, set `DATABASE_URL` to a SQLite file inside the persistent volume, for example `sqlite:////data/tradingbot.db`. This tree does not deploy that volume.
+
 ## Where the paper lock lives
 
 `backend/config.py`:
@@ -77,6 +85,8 @@ Public Polymarket and Open-Meteo need no key. Kalshi market reads in the upstrea
 ## How weather range markets are scanned
 
 For each configured city and date, the scan asks Polymarket for that city-day's highest-temperature event. It keeps the contracts whose titles are a closed range, `between x–y°F`. The model probability is the share of Open-Meteo GFS ensemble members whose daily high falls inside that range. Edge, fractional Kelly, the per-trade cap, and the rule that skips prices below 2 cents or above 98 cents are unchanged.
+
+Opening a paper trade no longer lifts the position to 10 contracts. `suggested_size` stays a dollar stake from Kelly. `trades.size` is a contract count, because settlement pays `size × (1 − entry price)` on a win and loses `size × entry price` on a loss. Contracts are `stake / entry price`. A missing or zero entry price does not open. Dollars already tied up in that book's unsettled trades are subtracted before the next trade, so one book cannot stack more cash risk than it has. The other book is not affected.
 
 ## Deploy files
 

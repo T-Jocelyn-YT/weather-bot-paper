@@ -13,6 +13,14 @@ test('log translation keeps the server numbers', () => {
     '天气 洛杉矶：否 $10 @ 33% | 最高 区间 68-69°F'
   )
   assert.equal(
+    translateLog('BTC UP 8.00 contracts ($4.00 stake) @ 50% | btc-updown-5m-1796625900'),
+    'BTC 涨 8.00 张（金额 $4.00）@ 50% | ' + formatMarketLabel('btc-updown-5m-1796625900')
+  )
+  assert.equal(
+    translateLog('WX Los Angeles: NO 20.00 contracts ($4.00 stake) @ 20% | high between 68-69F'),
+    '天气 洛杉矶：否 20.00 张（金额 $4.00）@ 20% | 最高 区间 68-69°F'
+  )
+  assert.equal(
     translateLog('  btc-updown-5m-1796625900: WIN +$5.05'),
     formatMarketLabel('btc-updown-5m-1796625900') + '：盈利 +$5.05'
   )

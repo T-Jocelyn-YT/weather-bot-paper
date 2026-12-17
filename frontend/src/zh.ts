@@ -65,6 +65,8 @@ export const zh = {
   windowNext: '下一场',
   ended: '已结束',
   weather: '天气',
+  btcBook: '比特币本金',
+  weatherBook: '天气本金',
   noWeather: '暂无天气数据',
   signals: '信号',
   noSignals: '暂无信号',
@@ -206,9 +208,19 @@ function resultWord(token: string): string {
  * Amounts, counts, and prices are kept exactly as the server sent them.
  */
 export function translateLog(message: string): string {
+  const wxContracts = message.match(/^WX (.+): (YES|NO) ([\d.]+) contracts \(\$([\d.]+) stake\) @ (\d+)% \| ([a-z]+) ([a-z]+) (\d+(?:-\d+)?)F$/i)
+  if (wxContracts) {
+    return `天气 ${cityLabel(wxContracts[1])}：${resultWord(wxContracts[2])} ${wxContracts[3]} 张（金额 $${wxContracts[4]}）@ ${wxContracts[5]}% | ${metricLabel(wxContracts[6].toLowerCase())} ${directionLabel(wxContracts[7].toLowerCase())} ${wxContracts[8]}°F`
+  }
+
   const wx = message.match(/^WX (.+): (YES|NO) \$(\d+) @ (\d+)% \| ([a-z]+) ([a-z]+) (\d+(?:-\d+)?)F$/i)
   if (wx) {
     return `天气 ${cityLabel(wx[1])}：${resultWord(wx[2])} $${wx[3]} @ ${wx[4]}% | ${metricLabel(wx[5].toLowerCase())} ${directionLabel(wx[6].toLowerCase())} ${wx[7]}°F`
+  }
+
+  const btcContracts = message.match(/^BTC (UP|DOWN) ([\d.]+) contracts \(\$([\d.]+) stake\) @ (\d+)% \| (.+)$/i)
+  if (btcContracts) {
+    return `BTC ${resultWord(btcContracts[1])} ${btcContracts[2]} 张（金额 $${btcContracts[3]}）@ ${btcContracts[4]}% | ${formatMarketLabel(btcContracts[5])}`
   }
 
   const btc = message.match(/^BTC (UP|DOWN) \$(\d+) @ (\d+)% \| (.+)$/i)
@@ -235,7 +247,10 @@ export function translateLog(message: string): string {
     [/^Processing (\d+) pending trades$/, (_m, n) => `正在处理 ${n} 笔待结算交易`],
     [/^Heartbeat: (\d+) pending trades, bankroll: (.+)$/, (_m, n, money) => `心跳：${n} 笔待结算，本金 ${money}`],
     [/^Max pending trades reached \((.+)\)$/, (_m, counts) => `未结算笔数已达上限（${counts}）`],
+    [/^Daily loss limit hit: (.+) \(limit: (.+)\)\. Stopping BTC trades\.$/, (_m, pnl, limit) => `触及单日亏损上限：${pnl}（上限 ${limit}）。已停止比特币交易。`],
     [/^Daily loss limit hit: (.+) \(limit: (.+)\)\. Stopping trades\.$/, (_m, pnl, limit) => `触及单日亏损上限：${pnl}（上限 ${limit}）。已停止交易。`],
+    [/^BTC bankroll too low: (.+)$/, (_m, money) => `比特币本金不足：${money}`],
+    [/^Weather bankroll too low: (.+)$/, (_m, money) => `天气本金不足：${money}`],
     [/^Bankroll too low: (.+)$/, (_m, money) => `本金不足：${money}`],
     [/^Weather allocation limit reached: (.+)$/, (_m, money) => `天气仓位已达上限：${money}`],
     [/^Bot reset: (\d+) trades deleted\. Fresh start with (.+)$/, (_m, n, money) => `已重置：删除 ${n} 笔交易。本金恢复为 ${money}`],
@@ -260,6 +275,16 @@ export function translateLog(message: string): string {
     'Bot state not initialized': '机器人状态未初始化',
     'Bot is paused, skipping trades': '机器人已暂停，跳过交易',
     'Bot is paused, skipping weather trades': '机器人已暂停，跳过天气交易',
+    'BTC book is paused, skipping BTC trades': '比特币已暂停，跳过比特币交易',
+    'Weather book is paused, skipping weather trades': '天气已暂停，跳过天气交易',
+    'Skipping BTC trade: entry price missing or zero': '跳过比特币交易：入场价缺失或为零',
+    'Skipping weather trade: entry price missing or zero': '跳过天气交易：入场价缺失或为零',
+    'Skipping BTC trade: book has no cash left for another position': '跳过比特币交易：该本金已无余量再开一笔',
+    'Skipping weather trade: book has no cash left for another position': '跳过天气交易：该本金已无余量再开一笔',
+    'BTC book started': '比特币已启动',
+    'BTC book paused': '比特币已暂停',
+    'Weather book started': '天气已启动',
+    'Weather book paused': '天气已暂停',
     'Checking BTC trade settlements...': '正在检查 BTC 结算…',
     'No pending trades to settle': '没有待结算交易',
     'No trades ready for settlement': '暂无交易可结算',

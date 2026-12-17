@@ -58,7 +58,12 @@ class BtcPriceSnapshot(Base):
 
 
 class BotState(Base):
-    """Bot state and statistics."""
+    """Bot state and statistics.
+
+    `bankroll` / `is_running` stay for older clients. BTC and weather each
+    have their own cash and switch. Those columns are filled by
+    migrate_shared_bankroll when an older database only has the shared row.
+    """
     __tablename__ = "bot_state"
 
     id = Column(Integer, primary_key=True)
@@ -68,6 +73,17 @@ class BotState(Base):
     total_pnl = Column(Float, default=0.0)
     last_run = Column(DateTime, nullable=True)
     is_running = Column(Boolean, default=False)
+
+    btc_bankroll = Column(Float, nullable=True)
+    weather_bankroll = Column(Float, nullable=True)
+    btc_total_pnl = Column(Float, nullable=True)
+    weather_total_pnl = Column(Float, nullable=True)
+    btc_total_trades = Column(Integer, nullable=True)
+    weather_total_trades = Column(Integer, nullable=True)
+    btc_winning_trades = Column(Integer, nullable=True)
+    weather_winning_trades = Column(Integer, nullable=True)
+    btc_is_running = Column(Boolean, nullable=True)
+    weather_is_running = Column(Boolean, nullable=True)
 
 
 class Signal(Base):
@@ -147,32 +163,35 @@ class ScanLog(Base):
 
 
 def init_db():
-    """Initialize database tables."""
+    """Initialize database tables. Does not delete rows or the database file."""
     Base.metadata.create_all(bind=engine)
     ensure_schema()
+    migrate_shared_bankroll()
 
 
-def ensure_schema():
+def ensure_schema(bind=None):
     """Ensure newer schema fields exist even if migration wasn't run."""
-    inspector = inspect(engine)
+    bind = bind or engine
+    inspector = inspect(bind)
     try:
         columns = [col["name"] for col in inspector.get_columns("trades")]
     except Exception:
-        return
+        columns = []
 
-    if "event_slug" not in columns:
-        stmt = "ALTER TABLE trades ADD COLUMN event_slug VARCHAR"
-        if engine.dialect.name not in ("sqlite", "mysql"):
-            stmt = "ALTER TABLE trades ADD COLUMN IF NOT EXISTS event_slug VARCHAR"
+    if columns:
+        if "event_slug" not in columns:
+            stmt = "ALTER TABLE trades ADD COLUMN event_slug VARCHAR"
+            if bind.dialect.name not in ("sqlite", "mysql"):
+                stmt = "ALTER TABLE trades ADD COLUMN IF NOT EXISTS event_slug VARCHAR"
 
-        with engine.connect() as conn:
-            with conn.begin():
-                conn.execute(text(stmt))
+            with bind.connect() as conn:
+                with conn.begin():
+                    conn.execute(text(stmt))
 
-    if "market_type" not in columns:
-        with engine.connect() as conn:
-            with conn.begin():
-                conn.execute(text("ALTER TABLE trades ADD COLUMN market_type VARCHAR DEFAULT 'btc'"))
+        if "market_type" not in columns:
+            with bind.connect() as conn:
+                with conn.begin():
+                    conn.execute(text("ALTER TABLE trades ADD COLUMN market_type VARCHAR DEFAULT 'btc'"))
 
     # Add calibration columns to signals table
     try:
@@ -181,7 +200,7 @@ def ensure_schema():
         signal_columns = []
 
     if signal_columns:
-        with engine.connect() as conn:
+        with bind.connect() as conn:
             for col, coltype in [
                 ("actual_outcome", "TEXT"),
                 ("outcome_correct", "BOOLEAN"),
@@ -195,6 +214,145 @@ def ensure_schema():
                             conn.execute(text(f"ALTER TABLE signals ADD COLUMN {col} {coltype}"))
                     except Exception:
                         pass  # column already exists
+
+    _ensure_book_columns(bind)
+    _clear_inspector(bind)
+
+
+def _clear_inspector(bind):
+    try:
+        inspect(bind).clear_cache()
+    except Exception:
+        pass
+
+
+# Nullable on purpose. A NULL btc_bankroll marks a shared-bankroll row
+# that migrate_shared_bankroll has not split yet. No server default, so
+# existing rows are not silently rewritten to 50 before that split.
+_BOOK_COLUMNS = (
+    ("btc_bankroll", "FLOAT"),
+    ("weather_bankroll", "FLOAT"),
+    ("btc_total_pnl", "FLOAT"),
+    ("weather_total_pnl", "FLOAT"),
+    ("btc_total_trades", "INTEGER"),
+    ("weather_total_trades", "INTEGER"),
+    ("btc_winning_trades", "INTEGER"),
+    ("weather_winning_trades", "INTEGER"),
+    ("btc_is_running", "BOOLEAN"),
+    ("weather_is_running", "BOOLEAN"),
+)
+
+
+def _ensure_book_columns(bind):
+    inspector = inspect(bind)
+    try:
+        columns = [col["name"] for col in inspector.get_columns("bot_state")]
+    except Exception:
+        return
+
+    missing = [(name, coltype) for name, coltype in _BOOK_COLUMNS if name not in columns]
+    if not missing:
+        return
+
+    with bind.connect() as conn:
+        for name, coltype in missing:
+            with conn.begin():
+                conn.execute(text(f"ALTER TABLE bot_state ADD COLUMN {name} {coltype}"))
+    _clear_inspector(bind)
+
+
+def migrate_shared_bankroll(bind=None):
+    """Split a legacy shared bankroll into two books. Never deletes trades.
+
+    Rows that already have btc_bankroll are left alone, including their
+    trade ledger. Each new book starts at its configured cash plus the
+    settled P&L already stored on that side's trades. The legacy bankroll,
+    total_pnl, and total_trades columns are not rewritten.
+    """
+    bind = bind or engine
+    _clear_inspector(bind)
+    inspector = inspect(bind)
+    try:
+        table_names = inspector.get_table_names()
+    except Exception:
+        return
+    if "bot_state" not in table_names:
+        return
+
+    columns = [col["name"] for col in inspector.get_columns("bot_state")]
+    if "btc_bankroll" not in columns:
+        return
+
+    from backend.config import settings
+
+    with bind.begin() as conn:
+        pending = conn.execute(text(
+            "SELECT id, is_running FROM bot_state WHERE btc_bankroll IS NULL"
+        )).fetchall()
+        if not pending:
+            return
+
+        btc_pnl = 0.0
+        weather_pnl = 0.0
+        btc_trades = 0
+        weather_trades = 0
+        btc_wins = 0
+        weather_wins = 0
+        if "trades" in table_names:
+            trade_columns = [col["name"] for col in inspector.get_columns("trades")]
+            market_type_sql = "market_type" if "market_type" in trade_columns else "NULL"
+            settled_sql = "settled" if "settled" in trade_columns else "0"
+            result_sql = "result" if "result" in trade_columns else "NULL"
+            pnl_sql = "pnl" if "pnl" in trade_columns else "NULL"
+            trade_rows = conn.execute(text(
+                f"SELECT {market_type_sql}, {settled_sql}, {result_sql}, {pnl_sql} FROM trades"
+            )).fetchall()
+            for market_type, settled, result, pnl in trade_rows:
+                weather = market_type == "weather"
+                if weather:
+                    weather_trades += 1
+                else:
+                    btc_trades += 1
+                if not settled or pnl is None:
+                    continue
+                if weather:
+                    weather_pnl += float(pnl)
+                    if result == "win":
+                        weather_wins += 1
+                else:
+                    btc_pnl += float(pnl)
+                    if result == "win":
+                        btc_wins += 1
+
+        for state_id, is_running in pending:
+            running = 1 if is_running else 0
+            conn.execute(text(
+                """
+                UPDATE bot_state
+                SET btc_bankroll = :btc_bankroll,
+                    weather_bankroll = :weather_bankroll,
+                    btc_total_pnl = :btc_total_pnl,
+                    weather_total_pnl = :weather_total_pnl,
+                    btc_total_trades = :btc_total_trades,
+                    weather_total_trades = :weather_total_trades,
+                    btc_winning_trades = :btc_winning_trades,
+                    weather_winning_trades = :weather_winning_trades,
+                    btc_is_running = :running,
+                    weather_is_running = :running
+                WHERE id = :state_id AND btc_bankroll IS NULL
+                """
+            ), {
+                "btc_bankroll": settings.INITIAL_BTC_BANKROLL + btc_pnl,
+                "weather_bankroll": settings.INITIAL_WEATHER_BANKROLL + weather_pnl,
+                "btc_total_pnl": btc_pnl,
+                "weather_total_pnl": weather_pnl,
+                "btc_total_trades": btc_trades,
+                "weather_total_trades": weather_trades,
+                "btc_winning_trades": btc_wins,
+                "weather_winning_trades": weather_wins,
+                "running": running,
+                "state_id": state_id,
+            })
 
 
 def get_db():

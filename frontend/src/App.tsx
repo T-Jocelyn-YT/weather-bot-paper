@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, Suspense, lazy } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { apiOrigin, fetchDashboard, fetchPendingTrades, runScan, simulateTrade, startBot, stopBot } from './api'
+import { apiOrigin, fetchDashboard, fetchPendingTrades, runScan, simulateTrade, startBook, startBot, stopBook, stopBot } from './api'
 import { StatsCards } from './components/StatsCards'
 import { SignalsTable } from './components/SignalsTable'
 import { TradesTable } from './components/TradesTable'
@@ -106,6 +106,26 @@ function App() {
 
   const stopMutation = useMutation({
     mutationFn: readOnlyPreview ? () => refusePreviewWrite() : stopBot,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+  })
+
+  const startBtcMutation = useMutation({
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : () => startBook('btc'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+  })
+
+  const stopBtcMutation = useMutation({
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : () => stopBook('btc'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+  })
+
+  const startWeatherMutation = useMutation({
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : () => startBook('weather'),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+  })
+
+  const stopWeatherMutation = useMutation({
+    mutationFn: readOnlyPreview ? () => refusePreviewWrite() : () => stopBook('weather'),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
   })
 
@@ -324,10 +344,16 @@ function App() {
           <div className="flex-1 min-h-0">
             <Terminal
               isRunning={stats.is_running}
+              btcRunning={stats.btc_is_running}
+              weatherRunning={stats.weather_is_running}
               lastRun={stats.last_run}
               stats={{ total_trades: stats.total_trades, total_pnl: stats.total_pnl }}
               onStart={readOnlyPreview ? undefined : () => startMutation.mutate()}
               onStop={readOnlyPreview ? undefined : () => stopMutation.mutate()}
+              onStartBtc={readOnlyPreview ? undefined : () => startBtcMutation.mutate()}
+              onStopBtc={readOnlyPreview ? undefined : () => stopBtcMutation.mutate()}
+              onStartWeather={readOnlyPreview ? undefined : () => startWeatherMutation.mutate()}
+              onStopWeather={readOnlyPreview ? undefined : () => stopWeatherMutation.mutate()}
               onScan={readOnlyPreview ? undefined : () => scanMutation.mutate()}
             />
           </div>

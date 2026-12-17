@@ -17,7 +17,10 @@ LIVE_ORDERS_ENABLED = False
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
-    # Database (SQLite for Phase 1, PostgreSQL for production)
+    # Database (SQLite for Phase 1, PostgreSQL for production).
+    # Relative SQLite paths follow the process working directory. Startup
+    # never deletes an existing file. On an ephemeral disk, point this at
+    # a file inside the persistent volume.
     DATABASE_URL: str = "sqlite:///./tradingbot.db"
 
     # API Keys (optional)
@@ -41,7 +44,13 @@ class Settings(BaseSettings):
     # Bot settings - BTC 5-MIN TRADING
     # Locked. A .env value of false is ignored. See lock_simulation_mode.
     SIMULATION_MODE: bool = True
+    # Signal Kelly still sizes off this figure. Do not retarget it when
+    # splitting the paper books; that would change the weather signal.
     INITIAL_BANKROLL: float = 10000.0
+    # Separate paper cash. New databases start here. An existing shared
+    # bankroll is not wiped on startup; see migrate_shared_bankroll.
+    INITIAL_BTC_BANKROLL: float = 50.0
+    INITIAL_WEATHER_BANKROLL: float = 50.0
     KELLY_FRACTION: float = 0.15  # Fractional Kelly
 
     # BTC 5-min specific settings
