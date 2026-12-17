@@ -12,6 +12,8 @@ interface LogEntry {
 
 interface Props {
   isRunning: boolean
+  btcRunning?: boolean
+  weatherRunning?: boolean
   lastRun: string | null
   stats: {
     total_trades: number
@@ -19,13 +21,29 @@ interface Props {
   }
   onStart?: () => void
   onStop?: () => void
+  onStartBtc?: () => void
+  onStopBtc?: () => void
+  onStartWeather?: () => void
+  onStopWeather?: () => void
   onScan?: () => void
 }
 
 const API_URL = apiOrigin()
 const WS_URL = API_URL.replace(/^http/, 'ws') + '/ws/events'
 
-export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props) {
+export function Terminal({
+  isRunning,
+  btcRunning,
+  weatherRunning,
+  lastRun,
+  onStart,
+  onStop,
+  onStartBtc,
+  onStopBtc,
+  onStartWeather,
+  onStopWeather,
+  onScan,
+}: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const [logs, setLogs] = useState<LogEntry[]>([])
   const [cursorVisible, setCursorVisible] = useState(true)
@@ -227,6 +245,30 @@ export function Terminal({ isRunning, lastRun, onStart, onStop, onScan }: Props)
             >
               {isRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
               {isRunning ? zh.pause : zh.start}
+            </button>
+          )}
+          {onStartBtc && onStopBtc && (
+            <button
+              onClick={btcRunning ? onStopBtc : onStartBtc}
+              className={`px-2 py-1 text-[10px] uppercase tracking-wider border transition-colors ${
+                btcRunning
+                  ? 'border-amber-500/30 text-amber-500 hover:bg-amber-500/10'
+                  : 'border-green-500/30 text-green-500 hover:bg-green-500/10'
+              }`}
+            >
+              BTC {btcRunning ? zh.pause : zh.start}
+            </button>
+          )}
+          {onStartWeather && onStopWeather && (
+            <button
+              onClick={weatherRunning ? onStopWeather : onStartWeather}
+              className={`px-2 py-1 text-[10px] uppercase tracking-wider border transition-colors ${
+                weatherRunning
+                  ? 'border-amber-500/30 text-amber-500 hover:bg-amber-500/10'
+                  : 'border-green-500/30 text-green-500 hover:bg-green-500/10'
+              }`}
+            >
+              {zh.weather} {weatherRunning ? zh.pause : zh.start}
             </button>
           )}
           {onScan && (

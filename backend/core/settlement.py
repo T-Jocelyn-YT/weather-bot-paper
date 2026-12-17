@@ -11,18 +11,49 @@ from backend.models.database import Trade, BotState, Signal
 logger = logging.getLogger("trading_bot")
 
 
+def _market_identifiers(market: dict) -> set:
+    """Ids that can tie a paper trade to one contract inside an event."""
+    found = set()
+    for field in ("id", "conditionId", "condition_id", "ticker"):
+        value = market.get(field)
+        if value is not None and str(value) != "":
+            found.add(str(value))
+    return found
+
+
+def select_event_market(markets: List[dict], market_id: str) -> Optional[dict]:
+    """Pick the contract this trade bought. Never the event's first market.
+
+    Weather events list every temperature bracket. BTC 5-minute events list
+    one market; matching that market's id returns that same market.
+    """
+    if market_id is None or str(market_id) == "":
+        return None
+    target = str(market_id)
+    matches = [market for market in markets if target in _market_identifiers(market)]
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
+def _candidate_market_ids(markets: List[dict]) -> List[str]:
+    return [str(market.get("id")) for market in markets]
+
+
 async def fetch_polymarket_resolution(market_id: str, event_slug: Optional[str] = None) -> Tuple[bool, Optional[float]]:
     """
     Fetch actual market resolution from Polymarket API.
 
-    For BTC 5-min markets, uses event slug to find the market.
+    Event slugs are the lookup key for both BTC 5-minute windows and
+    weather city-days. The settlement value comes from the market whose
+    id matches this trade's market_ticker. A weather event has many
+    temperature brackets, so the first market in the payload is not used.
 
     Returns: (is_resolved, settlement_value)
-        - settlement_value: 1.0 if Up won, 0.0 if Down won
+        - settlement_value: 1.0 if Up/Yes won, 0.0 if Down/No won
     """
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
-            # Try event slug first (more reliable for BTC 5-min markets)
             if event_slug:
                 response = await client.get(
                     "https://gamma-api.polymarket.com/events",
@@ -33,24 +64,62 @@ async def fetch_polymarket_resolution(market_id: str, event_slug: Optional[str] 
 
                 if events:
                     event = events[0] if isinstance(events, list) else events
-                    markets = event.get("markets", [])
+                    markets = event.get("markets") or []
+                    chosen = select_event_market(markets, market_id)
+                    if chosen is not None:
+                        return _parse_market_resolution(chosen)
                     if markets:
-                        return _parse_market_resolution(markets[0])
+                        logger.warning(
+                            "Settlement unresolved: event %s has no market matching %s "
+                            "(candidates: %s). Refusing markets[0] fallback.",
+                            event_slug,
+                            market_id,
+                            _candidate_market_ids(markets),
+                        )
+                        # This trade's own market id, not another bracket.
+                        is_resolved, value = await _fetch_market_by_id(client, market_id)
+                        if not is_resolved or value is None:
+                            logger.warning(
+                                "Settlement left unsettled: market %s event %s "
+                                "did not resolve by its own market id.",
+                                market_id,
+                                event_slug,
+                            )
+                            return False, None
+                        return True, value
 
-            # Fallback: try market ID directly
-            url = f"https://gamma-api.polymarket.com/markets/{market_id}"
-            response = await client.get(url)
-
-            if response.status_code == 404:
-                return await _search_market_in_events(market_id)
-
-            response.raise_for_status()
-            market = response.json()
-            return _parse_market_resolution(market)
+            return await _fetch_market_by_id(client, market_id)
 
     except Exception as e:
         logger.warning(f"Failed to fetch resolution for {event_slug or market_id}: {e}")
         return False, None
+
+
+async def _fetch_market_by_id(client: httpx.AsyncClient, market_id: str) -> Tuple[bool, Optional[float]]:
+    """Resolve one market id. A 404 searches events for that same id."""
+    if market_id is None or str(market_id) == "":
+        return False, None
+
+    url = f"https://gamma-api.polymarket.com/markets/{market_id}"
+    response = await client.get(url)
+
+    if response.status_code == 404:
+        return await _search_market_in_events(market_id)
+
+    response.raise_for_status()
+    market = response.json()
+    if isinstance(market, dict) and market.get("markets") and not market.get("outcomePrices"):
+        chosen = select_event_market(market.get("markets") or [], market_id)
+        if chosen is None:
+            logger.warning(
+                "Settlement unresolved: payload for %s listed markets %s but "
+                "none matched. Refusing markets[0] fallback.",
+                market_id,
+                _candidate_market_ids(market.get("markets") or []),
+            )
+            return False, None
+        return _parse_market_resolution(chosen)
+    return _parse_market_resolution(market)
 
 
 async def _search_market_in_events(market_id: str) -> Tuple[bool, Optional[float]]:
@@ -71,7 +140,7 @@ async def _search_market_in_events(market_id: str) -> Tuple[bool, Optional[float
 
                 for event in events:
                     for market in event.get("markets", []):
-                        if str(market.get("id")) == str(market_id):
+                        if str(market_id) in _market_identifiers(market):
                             return _parse_market_resolution(market)
 
         return False, None
@@ -302,6 +371,8 @@ async def update_bot_state_with_settlements(db: Session, settled_trades: List[Tr
         return
 
     try:
+        from backend.core.books import apply_trade_pnl
+
         state = db.query(BotState).first()
         if not state:
             logger.warning("Bot state not found")
@@ -309,13 +380,16 @@ async def update_bot_state_with_settlements(db: Session, settled_trades: List[Tr
 
         for trade in settled_trades:
             if trade.pnl is not None:
-                state.total_pnl += trade.pnl
-                state.bankroll += trade.pnl
-                if trade.result == "win":
-                    state.winning_trades += 1
+                apply_trade_pnl(state, trade)
 
         db.commit()
-        logger.info(f"Updated bot state: Bankroll ${state.bankroll:.2f}, P&L ${state.total_pnl:+.2f}")
+        logger.info(
+            "Updated bot state: BTC $%.2f, weather $%.2f, combined $%.2f, P&L $%+.2f",
+            float(state.btc_bankroll or 0),
+            float(state.weather_bankroll or 0),
+            float(state.bankroll or 0),
+            float(state.total_pnl or 0),
+        )
     except Exception as e:
         logger.error(f"Failed to update bot state: {e}")
         db.rollback()

@@ -75,12 +75,25 @@ export interface BotStats {
   total_pnl: number
   is_running: boolean
   last_run: string | null
+  /** Present once the API reports separate books. Older payloads omit them. */
+  btc_bankroll?: number
+  weather_bankroll?: number
+  btc_total_pnl?: number
+  weather_total_pnl?: number
+  btc_total_trades?: number
+  weather_total_trades?: number
+  btc_is_running?: boolean
+  weather_is_running?: boolean
 }
 
 export interface EquityPoint {
   timestamp: string
   pnl: number
   bankroll: number
+  /** Settled Bitcoin P&L. Absent on older payloads that only have the combined line. */
+  btc_pnl?: number
+  /** Settled weather P&L. Absent on older payloads that only have the combined line. */
+  weather_pnl?: number
 }
 
 export interface CalibrationSummary {

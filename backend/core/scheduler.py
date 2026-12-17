@@ -4,11 +4,12 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.interval import IntervalTrigger
-from sqlalchemy import func
+from sqlalchemy import func, or_
 import logging
 
 from backend.config import settings
 from backend.models.database import SessionLocal, Trade, BotState, Signal
+from backend.core.books import cash_to_open, open_side_size
 from backend.core.signals import scan_for_signals
 
 logging.basicConfig(level=logging.INFO)
@@ -80,27 +81,40 @@ async def scan_and_trade_job():
                 log_event("error", "Bot state not initialized")
                 return
 
-            if not state.is_running:
-                log_event("info", "Bot is paused, skipping trades")
+            if not state.btc_is_running:
+                log_event("info", "BTC book is paused, skipping BTC trades")
                 return
 
             MAX_TRADES_PER_SCAN = 2
-            MIN_TRADE_SIZE = 10
-            MAX_TRADE_FRACTION = 0.03  # 3% max per trade
             MAX_TOTAL_PENDING = settings.MAX_TOTAL_PENDING_TRADES
 
-            # --- Daily loss circuit breaker ---
+            if not cash_to_open(state.btc_bankroll):
+                log_event("warning", f"BTC bankroll too low: ${float(state.btc_bankroll or 0):.2f}")
+                return
+
+            btc_open = db.query(
+                func.coalesce(func.sum(Trade.size * Trade.entry_price), 0.0)
+            ).filter(
+                Trade.settled == False,
+                or_(Trade.market_type.is_(None), Trade.market_type != "weather"),
+            ).scalar() or 0.0
+
+            # --- Daily loss circuit breaker (this book only) ---
             today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
             daily_pnl = db.query(func.coalesce(func.sum(Trade.pnl), 0.0)).filter(
                 Trade.settled == True,
-                Trade.settlement_time >= today_start
+                Trade.settlement_time >= today_start,
+                or_(Trade.market_type.is_(None), Trade.market_type != "weather"),
             ).scalar()
 
             if daily_pnl <= -settings.DAILY_LOSS_LIMIT:
-                log_event("warning", f"Daily loss limit hit: ${daily_pnl:.2f} (limit: -${settings.DAILY_LOSS_LIMIT:.0f}). Stopping trades.")
+                log_event("warning", f"Daily loss limit hit: ${daily_pnl:.2f} (limit: -${settings.DAILY_LOSS_LIMIT:.0f}). Stopping BTC trades.")
                 return
 
-            total_pending = db.query(Trade).filter(Trade.settled == False).count()
+            total_pending = db.query(Trade).filter(
+                Trade.settled == False,
+                or_(Trade.market_type.is_(None), Trade.market_type != "weather"),
+            ).count()
             if total_pending >= MAX_TOTAL_PENDING:
                 log_event("info", f"Max pending trades reached ({total_pending}/{MAX_TOTAL_PENDING})")
                 return
@@ -116,23 +130,33 @@ async def scan_and_trade_job():
                 if existing:
                     continue
 
-                trade_size = min(signal.suggested_size, state.bankroll * MAX_TRADE_FRACTION)
-                trade_size = max(trade_size, MIN_TRADE_SIZE)
-
-                if state.bankroll < MIN_TRADE_SIZE:
-                    log_event("warning", f"Bankroll too low: ${state.bankroll:.2f}")
-                    break
-
                 if trades_executed >= MAX_TRADES_PER_SCAN:
                     break
 
                 # Map up/down to yes/no for storage
                 entry_price = signal.market.up_price if signal.direction == "up" else signal.market.down_price
+                if entry_price is None or entry_price <= 0:
+                    log_event("info", "Skipping BTC trade: entry price missing or zero")
+                    continue
+                trade_size = open_side_size(
+                    "btc",
+                    state.btc_bankroll,
+                    signal.suggested_size,
+                    entry_price,
+                    running=True,
+                    open_exposure=btc_open,
+                )
+                if trade_size is None:
+                    log_event("info", "Skipping BTC trade: book has no cash left for another position")
+                    continue
 
+                stake = trade_size * entry_price
+                btc_open += stake
                 trade = Trade(
                     market_ticker=signal.market.market_id,
                     platform="polymarket",
                     event_slug=signal.market.slug,
+                    market_type="btc",
                     direction=signal.direction,
                     entry_price=entry_price,
                     size=trade_size,
@@ -154,14 +178,16 @@ async def scan_and_trade_job():
                     trade.signal_id = matching_signal.id
 
                 state.total_trades += 1
+                state.btc_total_trades = int(state.btc_total_trades or 0) + 1
                 trades_executed += 1
 
                 log_event("trade",
-                    f"BTC {signal.direction.upper()} ${trade_size:.0f} @ {entry_price:.0%} | {signal.market.slug}",
+                    f"BTC {signal.direction.upper()} {trade_size:.2f} contracts (${stake:.2f} stake) @ {entry_price:.0%} | {signal.market.slug}",
                     {
                         "slug": signal.market.slug,
                         "direction": signal.direction,
                         "size": trade_size,
+                        "stake_usd": stake,
                         "edge": signal.edge,
                         "entry_price": entry_price,
                         "btc_price": signal.btc_price,
@@ -214,16 +240,21 @@ async def weather_scan_and_trade_job():
                 log_event("error", "Bot state not initialized")
                 return
 
-            if not state.is_running:
-                log_event("info", "Bot is paused, skipping weather trades")
+            if not state.weather_is_running:
+                log_event("info", "Weather book is paused, skipping weather trades")
                 return
 
             MAX_TRADES_PER_SCAN = 3
-            MIN_TRADE_SIZE = 10
-            MAX_WEATHER_ALLOCATION = 500.0  # Max total exposure to weather markets
+            MAX_WEATHER_ALLOCATION = 500.0  # Max dollar exposure to weather markets
 
-            # Check weather allocation limit
-            weather_pending = db.query(func.coalesce(func.sum(Trade.size), 0.0)).filter(
+            if not cash_to_open(state.weather_bankroll):
+                log_event("warning", f"Weather bankroll too low: ${float(state.weather_bankroll or 0):.2f}")
+                return
+
+            # size is contract count. Dollar exposure is size * entry price.
+            weather_pending = db.query(
+                func.coalesce(func.sum(Trade.size * Trade.entry_price), 0.0)
+            ).filter(
                 Trade.settled == False,
                 Trade.market_type == "weather",
             ).scalar()
@@ -243,18 +274,27 @@ async def weather_scan_and_trade_job():
                 if existing:
                     continue
 
-                trade_size = min(signal.suggested_size, settings.WEATHER_MAX_TRADE_SIZE)
-                trade_size = max(trade_size, MIN_TRADE_SIZE)
-
-                if state.bankroll < MIN_TRADE_SIZE:
-                    log_event("warning", f"Bankroll too low: ${state.bankroll:.2f}")
-                    break
-
                 if trades_executed >= MAX_TRADES_PER_SCAN:
                     break
 
                 entry_price = signal.market.yes_price if signal.direction == "yes" else signal.market.no_price
+                if entry_price is None or entry_price <= 0:
+                    log_event("info", "Skipping weather trade: entry price missing or zero")
+                    continue
+                trade_size = open_side_size(
+                    "weather",
+                    state.weather_bankroll,
+                    signal.suggested_size,
+                    entry_price,
+                    running=True,
+                    open_exposure=weather_pending,
+                )
+                if trade_size is None:
+                    log_event("info", "Skipping weather trade: book has no cash left for another position")
+                    continue
 
+                stake = trade_size * entry_price
+                weather_pending += stake
                 trade = Trade(
                     market_ticker=signal.market.market_id,
                     platform="polymarket",
@@ -282,6 +322,7 @@ async def weather_scan_and_trade_job():
                     trade.signal_id = matching_signal.id
 
                 state.total_trades += 1
+                state.weather_total_trades = int(state.weather_total_trades or 0) + 1
                 trades_executed += 1
 
                 level = (
@@ -291,12 +332,13 @@ async def weather_scan_and_trade_job():
                 )
                 log_event("trade",
                     f"WX {signal.market.city_name}: {signal.direction.upper()} "
-                    f"${trade_size:.0f} @ {entry_price:.0%} | "
+                    f"{trade_size:.2f} contracts (${stake:.2f} stake) @ {entry_price:.0%} | "
                     f"{signal.market.metric} {signal.market.direction} {level}",
                     {
                         "slug": signal.market.slug,
                         "direction": signal.direction,
                         "size": trade_size,
+                        "stake_usd": stake,
                         "edge": signal.edge,
                         "entry_price": entry_price,
                         "city": signal.market.city_name,
@@ -381,10 +423,17 @@ async def heartbeat_job():
             log_event("warning", "Heartbeat: Bot state not initialized")
             return
 
-        log_event("data", f"Heartbeat: {pending} pending trades, bankroll: ${state.bankroll:.2f}", {
+        log_event("data", (
+            f"Heartbeat: {pending} pending trades, bankroll: ${state.bankroll:.2f}"
+            f" | btc ${float(state.btc_bankroll or 0):.2f} weather ${float(state.weather_bankroll or 0):.2f}"
+        ), {
             "pending_trades": pending,
             "bankroll": state.bankroll,
-            "is_running": state.is_running
+            "btc_bankroll": state.btc_bankroll,
+            "weather_bankroll": state.weather_bankroll,
+            "is_running": state.is_running,
+            "btc_is_running": state.btc_is_running,
+            "weather_is_running": state.weather_is_running,
         })
     except Exception as e:
         log_event("warning", f"Heartbeat failed: {str(e)}")

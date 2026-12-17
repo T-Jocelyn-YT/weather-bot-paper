@@ -77,6 +77,18 @@ export async function stopBot(): Promise<{ status: string; is_running: boolean }
   return data
 }
 
+export type BookName = 'btc' | 'weather'
+
+export async function startBook(book: BookName): Promise<{ status: string; is_running: boolean }> {
+  const { data } = await api.post(`/bot/${book}/start`)
+  return data
+}
+
+export async function stopBook(book: BookName): Promise<{ status: string; is_running: boolean }> {
+  const { data } = await api.post(`/bot/${book}/stop`)
+  return data
+}
+
 export async function settleTradesApi(): Promise<{ settled_count: number }> {
   const { data } = await api.post('/settle-trades')
   return data

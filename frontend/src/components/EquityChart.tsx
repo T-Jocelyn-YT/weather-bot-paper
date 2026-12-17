@@ -1,15 +1,17 @@
 import {
-  AreaChart,
-  Area,
+  LineChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  ReferenceLine
+  ReferenceLine,
+  Legend,
 } from 'recharts'
 import { motion } from 'framer-motion'
 import type { EquityPoint } from '../types'
+import { seriesFor } from '../equity'
 import { zh } from '../zh'
 
 interface Props {
@@ -17,17 +19,24 @@ interface Props {
   initialBankroll: number
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const EquityTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload || !payload.length) return null
-  const value = payload[0].value
-  const isPositive = value >= 0
 
   return (
     <div className="bg-[#0a0a0a] border border-neutral-800 px-2 py-1.5">
       <p className="text-[10px] text-neutral-500 mb-0.5">{label}</p>
-      <p className={`text-sm font-semibold tabular-nums ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
-        {isPositive ? '+' : ''}${value.toFixed(2)}
-      </p>
+      {payload.map((item: { dataKey?: string; name?: string; value?: number; color?: string }) => {
+        const value = Number(item.value ?? 0)
+        return (
+          <p
+            key={String(item.dataKey)}
+            className="text-[11px] font-semibold tabular-nums"
+            style={{ color: item.color }}
+          >
+            {item.name} {value >= 0 ? '+' : ''}${value.toFixed(2)}
+          </p>
+        )
+      })}
     </div>
   )
 }
@@ -42,21 +51,21 @@ export function EquityChart({ data, initialBankroll }: Props) {
     )
   }
 
+  const series = seriesFor(data)
   const chartData = [
-    { timestamp: zh.chartStart, pnl: 0, bankroll: initialBankroll },
+    { timestamp: zh.chartStart, pnl: 0, btc_pnl: 0, weather_pnl: 0, bankroll: initialBankroll },
     ...data.map(d => ({
       ...d,
+      btc_pnl: d.btc_pnl ?? 0,
+      weather_pnl: d.weather_pnl ?? 0,
       timestamp: new Date(d.timestamp).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
     }))
   ]
 
-  const currentPnl = data.length > 0 ? data[data.length - 1].pnl : 0
-  const isPositive = currentPnl >= 0
-  const minPnl = Math.min(0, ...data.map(d => d.pnl))
-  const maxPnl = Math.max(0, ...data.map(d => d.pnl))
-  const padding = Math.max(Math.abs(minPnl), Math.abs(maxPnl)) * 0.2
-
-  const gradientId = `equityGradient-${isPositive ? 'green' : 'red'}`
+  const values = chartData.flatMap(point => series.map(item => Number(point[item.key] ?? 0)))
+  const minPnl = Math.min(0, ...values)
+  const maxPnl = Math.max(0, ...values)
+  const padding = Math.max(Math.abs(minPnl), Math.abs(maxPnl), 1) * 0.2
 
   return (
     <motion.div
@@ -66,22 +75,7 @@ export function EquityChart({ data, initialBankroll }: Props) {
       transition={{ duration: 0.5 }}
     >
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -15, bottom: 0 }}>
-          <defs>
-            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <stop
-                offset="5%"
-                stopColor={isPositive ? '#22c55e' : '#ef4444'}
-                stopOpacity={0.25}
-              />
-              <stop
-                offset="95%"
-                stopColor={isPositive ? '#22c55e' : '#ef4444'}
-                stopOpacity={0}
-              />
-            </linearGradient>
-          </defs>
-
+        <LineChart data={chartData} margin={{ top: 4, right: 5, left: -15, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="#1a1a1a" vertical={false} />
 
           <XAxis
@@ -105,19 +99,29 @@ export function EquityChart({ data, initialBankroll }: Props) {
             fontFamily="JetBrains Mono"
           />
 
-          <Tooltip content={<CustomTooltip />} />
-
+          <Tooltip content={<EquityTooltip />} />
+          <Legend
+            verticalAlign="top"
+            height={16}
+            iconType="plainline"
+            iconSize={10}
+            wrapperStyle={{ fontSize: 9, lineHeight: '12px' }}
+          />
           <ReferenceLine y={0} stroke="#262626" strokeDasharray="3 3" />
 
-          <Area
-            type="monotone"
-            dataKey="pnl"
-            stroke={isPositive ? '#22c55e' : '#ef4444'}
-            strokeWidth={1.5}
-            fill={`url(#${gradientId})`}
-            animationDuration={800}
-          />
-        </AreaChart>
+          {series.map(item => (
+            <Line
+              key={item.key}
+              type="monotone"
+              dataKey={item.key}
+              name={item.label}
+              stroke={item.color}
+              strokeWidth={item.key === 'pnl' ? 2 : 1.25}
+              dot={false}
+              isAnimationActive={false}
+            />
+          ))}
+        </LineChart>
       </ResponsiveContainer>
     </motion.div>
   )

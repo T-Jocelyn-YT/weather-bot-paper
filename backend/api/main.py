@@ -138,6 +138,15 @@ class BotStats(BaseModel):
     total_pnl: float
     is_running: bool
     last_run: Optional[datetime]
+    # Side books. Older clients ignore these and keep reading the fields above.
+    btc_bankroll: float = 0
+    weather_bankroll: float = 0
+    btc_total_pnl: float = 0
+    weather_total_pnl: float = 0
+    btc_total_trades: int = 0
+    weather_total_trades: int = 0
+    btc_is_running: bool = False
+    weather_is_running: bool = False
 
 
 class CalibrationBucket(BaseModel):
@@ -240,20 +249,47 @@ async def startup():
     try:
         state = db.query(BotState).first()
         if not state:
+            combined = settings.INITIAL_BTC_BANKROLL + settings.INITIAL_WEATHER_BANKROLL
             state = BotState(
-                bankroll=settings.INITIAL_BANKROLL,
+                bankroll=combined,
                 total_trades=0,
                 winning_trades=0,
                 total_pnl=0.0,
-                is_running=True
+                is_running=True,
+                btc_bankroll=settings.INITIAL_BTC_BANKROLL,
+                weather_bankroll=settings.INITIAL_WEATHER_BANKROLL,
+                btc_total_pnl=0.0,
+                weather_total_pnl=0.0,
+                btc_total_trades=0,
+                weather_total_trades=0,
+                btc_winning_trades=0,
+                weather_winning_trades=0,
+                btc_is_running=True,
+                weather_is_running=True,
             )
             db.add(state)
             db.commit()
-            print(f"Created new bot state with ${settings.INITIAL_BANKROLL:,.2f} bankroll")
+            print(
+                f"Created new bot state: BTC ${settings.INITIAL_BTC_BANKROLL:,.2f}, "
+                f"weather ${settings.INITIAL_WEATHER_BANKROLL:,.2f}"
+            )
         else:
+            # Resume both books, same as the previous single is_running=True boot.
+            # Do not rewrite bankrolls and do not delete trades.
             state.is_running = True
+            state.btc_is_running = True
+            state.weather_is_running = True
+            if state.btc_bankroll is None:
+                state.btc_bankroll = settings.INITIAL_BTC_BANKROLL
+            if state.weather_bankroll is None:
+                state.weather_bankroll = settings.INITIAL_WEATHER_BANKROLL
             db.commit()
-            print(f"Loaded bot state: Bankroll ${state.bankroll:,.2f}, P&L ${state.total_pnl:+,.2f}, {state.total_trades} trades")
+            print(
+                f"Loaded bot state: BTC ${state.btc_bankroll:,.2f}, "
+                f"weather ${state.weather_bankroll:,.2f}, "
+                f"legacy bankroll ${state.bankroll:,.2f}, "
+                f"P&L ${state.total_pnl:+,.2f}, {state.total_trades} trades"
+            )
     finally:
         db.close()
 
@@ -307,6 +343,8 @@ async def get_stats(db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Bot state not initialized")
 
     win_rate = state.winning_trades / state.total_trades if state.total_trades > 0 else 0
+    btc_running = bool(state.btc_is_running)
+    weather_running = bool(state.weather_is_running)
 
     return BotStats(
         bankroll=state.bankroll,
@@ -314,8 +352,16 @@ async def get_stats(db: Session = Depends(get_db)):
         winning_trades=state.winning_trades,
         win_rate=win_rate,
         total_pnl=state.total_pnl,
-        is_running=state.is_running,
-        last_run=state.last_run
+        is_running=btc_running or weather_running,
+        last_run=state.last_run,
+        btc_bankroll=float(state.btc_bankroll or 0),
+        weather_bankroll=float(state.weather_bankroll or 0),
+        btc_total_pnl=float(state.btc_total_pnl or 0),
+        weather_total_pnl=float(state.weather_total_pnl or 0),
+        btc_total_trades=int(state.btc_total_trades or 0),
+        weather_total_trades=int(state.weather_total_trades or 0),
+        btc_is_running=btc_running,
+        weather_is_running=weather_running,
     )
 
 
@@ -437,25 +483,20 @@ async def get_trades(
     ]
 
 
+def _equity_curve(trades) -> list:
+    """Settled P&L only: combined total plus each book. `bankroll` stays the legacy field."""
+    from backend.core.books import settled_equity_points
+
+    curve = settled_equity_points(trades)
+    for point in curve:
+        point["bankroll"] = settings.INITIAL_BANKROLL + point["pnl"]
+    return curve
+
+
 @app.get("/api/equity-curve")
 async def get_equity_curve(db: Session = Depends(get_db)):
     trades = db.query(Trade).filter(Trade.settled == True).order_by(Trade.timestamp).all()
-
-    curve = []
-    cumulative_pnl = 0
-    bankroll = settings.INITIAL_BANKROLL
-
-    for trade in trades:
-        if trade.pnl is not None:
-            cumulative_pnl += trade.pnl
-            curve.append({
-                "timestamp": trade.timestamp.isoformat(),
-                "pnl": cumulative_pnl,
-                "bankroll": bankroll + cumulative_pnl,
-                "trade_id": trade.id
-            })
-
-    return curve
+    return _equity_curve(trades)
 
 
 @app.post("/api/simulate-trade")
@@ -473,15 +514,38 @@ async def simulate_trade(signal_ticker: str, db: Session = Depends(get_db)):
     if not state:
         raise HTTPException(status_code=500, detail="Bot state not initialized")
 
+    from sqlalchemy import func, or_
+
+    from backend.core.books import open_side_size
+
     entry_price = signal.market.up_price if signal.direction == "up" else signal.market.down_price
+    btc_open = db.query(
+        func.coalesce(func.sum(Trade.size * Trade.entry_price), 0.0)
+    ).filter(
+        Trade.settled == False,
+        or_(Trade.market_type.is_(None), Trade.market_type != "weather"),
+    ).scalar() or 0.0
+    # This manual path keeps its own 5% dollar cap, then converts to contracts.
+    contracts = open_side_size(
+        "btc",
+        state.btc_bankroll,
+        signal.suggested_size,
+        entry_price,
+        running=True,
+        dollar_cap=float(state.btc_bankroll or 0) * 0.05,
+        open_exposure=btc_open,
+    )
+    if contracts is None:
+        raise HTTPException(status_code=400, detail="BTC book cannot open this contract size")
 
     trade = Trade(
         market_ticker=signal.market.market_id,
         platform="polymarket",
         event_slug=signal.market.slug,
+        market_type="btc",
         direction=signal.direction,
         entry_price=entry_price,
-        size=min(signal.suggested_size, state.bankroll * 0.05),
+        size=contracts,
         model_probability=signal.model_probability,
         market_price_at_entry=signal.market_probability,
         edge_at_entry=signal.edge
@@ -489,6 +553,7 @@ async def simulate_trade(signal_ticker: str, db: Session = Depends(get_db)):
 
     db.add(trade)
     state.total_trades += 1
+    state.btc_total_trades = int(state.btc_total_trades or 0) + 1
     db.commit()
 
     log_event("trade", f"Manual BTC trade: {signal.direction.upper()} {signal.market.slug}")
@@ -798,33 +863,87 @@ async def get_events(limit: int = 50):
 
 
 # Bot control
+def _book_status(state) -> dict:
+    btc_running = bool(state.btc_is_running) if state else False
+    weather_running = bool(state.weather_is_running) if state else False
+    return {
+        "is_running": btc_running or weather_running,
+        "btc_is_running": btc_running,
+        "weather_is_running": weather_running,
+    }
+
+
+def _set_books(db: Session, book: str, running: bool) -> dict:
+    from backend.core.books import apply_book_control
+
+    state = db.query(BotState).first()
+    if not state:
+        raise HTTPException(status_code=404, detail="Bot state not initialized")
+    apply_book_control(state, book, running)
+    db.commit()
+    return _book_status(state)
+
+
 @app.post("/api/bot/start")
 async def start_bot(db: Session = Depends(get_db)):
     from backend.core.scheduler import start_scheduler, log_event, is_scheduler_running
 
-    state = db.query(BotState).first()
-    if state:
-        state.is_running = True
-        db.commit()
+    status = _set_books(db, "all", True)
 
     if not is_scheduler_running():
         start_scheduler()
 
     log_event("success", "Trading bot started")
-    return {"status": "started", "is_running": True}
+    return {"status": "started", **status}
 
 
 @app.post("/api/bot/stop")
 async def stop_bot(db: Session = Depends(get_db)):
     from backend.core.scheduler import log_event
 
-    state = db.query(BotState).first()
-    if state:
-        state.is_running = False
-        db.commit()
-
+    status = _set_books(db, "all", False)
     log_event("info", "Trading bot paused")
-    return {"status": "stopped", "is_running": False}
+    return {"status": "stopped", **status}
+
+
+@app.post("/api/bot/btc/start")
+async def start_btc_book(db: Session = Depends(get_db)):
+    from backend.core.scheduler import start_scheduler, log_event, is_scheduler_running
+
+    status = _set_books(db, "btc", True)
+    if not is_scheduler_running():
+        start_scheduler()
+    log_event("success", "BTC book started")
+    return {"status": "started", "book": "btc", **status}
+
+
+@app.post("/api/bot/btc/stop")
+async def stop_btc_book(db: Session = Depends(get_db)):
+    from backend.core.scheduler import log_event
+
+    status = _set_books(db, "btc", False)
+    log_event("info", "BTC book paused")
+    return {"status": "stopped", "book": "btc", **status}
+
+
+@app.post("/api/bot/weather/start")
+async def start_weather_book(db: Session = Depends(get_db)):
+    from backend.core.scheduler import start_scheduler, log_event, is_scheduler_running
+
+    status = _set_books(db, "weather", True)
+    if not is_scheduler_running():
+        start_scheduler()
+    log_event("success", "Weather book started")
+    return {"status": "started", "book": "weather", **status}
+
+
+@app.post("/api/bot/weather/stop")
+async def stop_weather_book(db: Session = Depends(get_db)):
+    from backend.core.scheduler import log_event
+
+    status = _set_books(db, "weather", False)
+    log_event("info", "Weather book paused")
+    return {"status": "stopped", "book": "weather", **status}
 
 
 @app.post("/api/bot/reset")
@@ -835,22 +954,35 @@ async def reset_bot(db: Session = Depends(get_db)):
         trades_deleted = db.query(Trade).delete()
         state = db.query(BotState).first()
         if state:
-            state.bankroll = settings.INITIAL_BANKROLL
+            state.btc_bankroll = settings.INITIAL_BTC_BANKROLL
+            state.weather_bankroll = settings.INITIAL_WEATHER_BANKROLL
+            state.bankroll = settings.INITIAL_BTC_BANKROLL + settings.INITIAL_WEATHER_BANKROLL
             state.total_trades = 0
             state.winning_trades = 0
             state.total_pnl = 0.0
+            state.btc_total_pnl = 0.0
+            state.weather_total_pnl = 0.0
+            state.btc_total_trades = 0
+            state.weather_total_trades = 0
+            state.btc_winning_trades = 0
+            state.weather_winning_trades = 0
             state.is_running = True
+            state.btc_is_running = True
+            state.weather_is_running = True
 
         ai_logs_deleted = db.query(AILog).delete()
         db.commit()
 
-        log_event("success", f"Bot reset: {trades_deleted} trades deleted. Fresh start with ${settings.INITIAL_BANKROLL:,.2f}")
+        fresh = settings.INITIAL_BTC_BANKROLL + settings.INITIAL_WEATHER_BANKROLL
+        log_event("success", f"Bot reset: {trades_deleted} trades deleted. Fresh start with ${fresh:,.2f}")
 
         return {
             "status": "reset",
             "trades_deleted": trades_deleted,
             "ai_logs_deleted": ai_logs_deleted,
-            "new_bankroll": settings.INITIAL_BANKROLL
+            "new_bankroll": fresh,
+            "btc_bankroll": settings.INITIAL_BTC_BANKROLL,
+            "weather_bankroll": settings.INITIAL_WEATHER_BANKROLL,
         }
 
     except Exception as e:
@@ -931,18 +1063,9 @@ async def get_dashboard(db: Session = Depends(get_db)):
         for t in trades
     ]
 
-    # Equity curve
+    # Equity curve: settled results only, split into Bitcoin, weather, and the total.
     equity_trades = db.query(Trade).filter(Trade.settled == True).order_by(Trade.timestamp).all()
-    equity_curve = []
-    cumulative_pnl = 0
-    for trade in equity_trades:
-        if trade.pnl is not None:
-            cumulative_pnl += trade.pnl
-            equity_curve.append({
-                "timestamp": trade.timestamp.isoformat(),
-                "pnl": cumulative_pnl,
-                "bankroll": settings.INITIAL_BANKROLL + cumulative_pnl
-            })
+    equity_curve = _equity_curve(equity_trades)
 
     # Calibration summary
     calibration = _compute_calibration_summary(db)
