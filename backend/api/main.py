@@ -483,25 +483,20 @@ async def get_trades(
     ]
 
 
+def _equity_curve(trades) -> list:
+    """Settled P&L only: combined total plus each book. `bankroll` stays the legacy field."""
+    from backend.core.books import settled_equity_points
+
+    curve = settled_equity_points(trades)
+    for point in curve:
+        point["bankroll"] = settings.INITIAL_BANKROLL + point["pnl"]
+    return curve
+
+
 @app.get("/api/equity-curve")
 async def get_equity_curve(db: Session = Depends(get_db)):
     trades = db.query(Trade).filter(Trade.settled == True).order_by(Trade.timestamp).all()
-
-    curve = []
-    cumulative_pnl = 0
-    bankroll = settings.INITIAL_BANKROLL
-
-    for trade in trades:
-        if trade.pnl is not None:
-            cumulative_pnl += trade.pnl
-            curve.append({
-                "timestamp": trade.timestamp.isoformat(),
-                "pnl": cumulative_pnl,
-                "bankroll": bankroll + cumulative_pnl,
-                "trade_id": trade.id
-            })
-
-    return curve
+    return _equity_curve(trades)
 
 
 @app.post("/api/simulate-trade")
@@ -1068,18 +1063,9 @@ async def get_dashboard(db: Session = Depends(get_db)):
         for t in trades
     ]
 
-    # Equity curve
+    # Equity curve: settled results only, split into Bitcoin, weather, and the total.
     equity_trades = db.query(Trade).filter(Trade.settled == True).order_by(Trade.timestamp).all()
-    equity_curve = []
-    cumulative_pnl = 0
-    for trade in equity_trades:
-        if trade.pnl is not None:
-            cumulative_pnl += trade.pnl
-            equity_curve.append({
-                "timestamp": trade.timestamp.isoformat(),
-                "pnl": cumulative_pnl,
-                "bankroll": settings.INITIAL_BANKROLL + cumulative_pnl
-            })
+    equity_curve = _equity_curve(equity_trades)
 
     # Calibration summary
     calibration = _compute_calibration_summary(db)

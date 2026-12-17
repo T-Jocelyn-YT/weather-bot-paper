@@ -364,8 +364,8 @@ class LedgerMigrationTests(unittest.TestCase):
             self.assertEqual(state.bankroll, 9962.88)
             self.assertEqual(state.total_trades, 3)
             self.assertEqual(state.total_pnl, 1.0)
-            self.assertEqual(state.btc_bankroll, 55.0)
-            self.assertEqual(state.weather_bankroll, 46.0)
+            self.assertEqual(state.btc_bankroll, 30.0)
+            self.assertEqual(state.weather_bankroll, 21.0)
             self.assertEqual(state.btc_total_trades, 2)
             self.assertEqual(state.weather_total_trades, 1)
             self.assertEqual(state.btc_winning_trades, 1)
@@ -385,8 +385,8 @@ class LedgerMigrationTests(unittest.TestCase):
                 )).one()
                 trade_count_again = conn.execute(text("SELECT COUNT(*) FROM trades")).scalar()
             self.assertEqual(again.bankroll, 9962.88)
-            self.assertEqual(again.btc_bankroll, 55.0)
-            self.assertEqual(again.weather_bankroll, 46.0)
+            self.assertEqual(again.btc_bankroll, 30.0)
+            self.assertEqual(again.weather_bankroll, 21.0)
             self.assertEqual(trade_count_again, 3)
 
     def test_paper_lock_and_database_url(self):
@@ -399,8 +399,50 @@ class LedgerMigrationTests(unittest.TestCase):
         forced = Settings(SIMULATION_MODE=False)
         self.assertIs(forced.SIMULATION_MODE, True)
         forced.require_paper_only()
-        self.assertEqual(settings.INITIAL_BTC_BANKROLL, 50.0)
-        self.assertEqual(settings.INITIAL_WEATHER_BANKROLL, 50.0)
+        self.assertEqual(settings.INITIAL_BTC_BANKROLL, 25.0)
+        self.assertEqual(settings.INITIAL_WEATHER_BANKROLL, 25.0)
+        self.assertEqual(
+            settings.INITIAL_BTC_BANKROLL + settings.INITIAL_WEATHER_BANKROLL,
+            50.0,
+        )
+
+
+class EquitySeriesTests(unittest.TestCase):
+    def test_settled_curve_splits_weather_bitcoin_and_total(self):
+        from datetime import datetime
+
+        from backend.core.books import settled_equity_points
+
+        trades = [
+            SimpleNamespace(
+                id=1, settled=True, market_type="btc", pnl=5.0,
+                timestamp=datetime(2026, 12, 1, 0, 0, 0),
+            ),
+            SimpleNamespace(
+                id=2, settled=False, market_type="weather", pnl=99.0,
+                timestamp=datetime(2026, 12, 1, 1, 0, 0),
+            ),
+            SimpleNamespace(
+                id=3, settled=True, market_type="weather", pnl=-2.0,
+                timestamp=datetime(2026, 12, 1, 2, 0, 0),
+            ),
+            SimpleNamespace(
+                id=4, settled=True, market_type=None, pnl=1.5,
+                timestamp=datetime(2026, 12, 1, 3, 0, 0),
+            ),
+        ]
+        points = settled_equity_points(trades)
+        self.assertEqual(len(points), 3)
+        self.assertEqual(points[0]["btc_pnl"], 5.0)
+        self.assertEqual(points[0]["weather_pnl"], 0.0)
+        self.assertEqual(points[0]["pnl"], 5.0)
+        self.assertEqual(points[1]["btc_pnl"], 5.0)
+        self.assertEqual(points[1]["weather_pnl"], -2.0)
+        self.assertEqual(points[1]["pnl"], 3.0)
+        self.assertEqual(points[2]["btc_pnl"], 6.5)
+        self.assertEqual(points[2]["weather_pnl"], -2.0)
+        self.assertEqual(points[2]["pnl"], 4.5)
+        self.assertNotIn(99.0, [point["pnl"] for point in points])
 
 
 class ApiRouteTests(unittest.TestCase):

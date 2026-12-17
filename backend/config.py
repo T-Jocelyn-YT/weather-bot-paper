@@ -47,10 +47,11 @@ class Settings(BaseSettings):
     # Signal Kelly still sizes off this figure. Do not retarget it when
     # splitting the paper books; that would change the weather signal.
     INITIAL_BANKROLL: float = 10000.0
-    # Separate paper cash. New databases start here. An existing shared
-    # bankroll is not wiped on startup; see migrate_shared_bankroll.
-    INITIAL_BTC_BANKROLL: float = 50.0
-    INITIAL_WEATHER_BANKROLL: float = 50.0
+    # Paper cash for a new database: 25 + 25 = 50 total. An existing shared
+    # bankroll is split as 25 plus that side's settled P&L. See
+    # migrate_shared_bankroll. Startup does not wipe the ledger.
+    INITIAL_BTC_BANKROLL: float = 25.0
+    INITIAL_WEATHER_BANKROLL: float = 25.0
     KELLY_FRACTION: float = 0.15  # Fractional Kelly
 
     # BTC 5-min specific settings

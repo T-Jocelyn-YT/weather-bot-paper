@@ -57,7 +57,7 @@ Leave every secret in `.env.example` empty. Do not add a Kalshi private key, a P
 
 The scheduler scans BTC 5-minute markets at startup and every 60 seconds, and scans weather at startup and every 5 minutes. `GET /api/dashboard` does not start those scans. It returns the last finished snapshot, plus paper stats and trades from SQLite.
 
-BTC and weather keep separate paper cash, each starting at 50 on a new database, and separate run switches. `POST /api/bot/start` and `POST /api/bot/stop` still move both books. `POST /api/bot/btc/start`, `POST /api/bot/btc/stop`, `POST /api/bot/weather/start`, and `POST /api/bot/weather/stop` move one book. `/api/stats` still returns `bankroll` and `is_running`, and also returns each book's cash and switch.
+BTC and weather keep separate paper cash. A new database starts at 50 total: Bitcoin 25 and weather 25. They keep separate run switches. `POST /api/bot/start` and `POST /api/bot/stop` still move both books. `POST /api/bot/btc/start`, `POST /api/bot/btc/stop`, `POST /api/bot/weather/start`, and `POST /api/bot/weather/stop` move one book. `/api/stats` still returns `bankroll` and `is_running`, and also returns each book's cash and switch.
 
 ## Database file
 

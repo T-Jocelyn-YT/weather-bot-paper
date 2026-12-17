@@ -103,6 +103,43 @@ def book_of_trade(trade) -> str:
     return "btc"
 
 
+def settled_equity_points(trades) -> list:
+    """Cumulative settled P&L for the terminal chart.
+
+    Unsettled trades are left out. `pnl` is the combined line. `btc_pnl`
+    and `weather_pnl` are that total split by book. The caller passes
+    trades in the order they should be drawn.
+    """
+    btc_pnl = 0.0
+    weather_pnl = 0.0
+    points = []
+    for trade in trades:
+        if not getattr(trade, "settled", False):
+            continue
+        raw = getattr(trade, "pnl", None)
+        if raw is None:
+            continue
+        pnl = float(raw)
+        if book_of_trade(trade) == "weather":
+            weather_pnl += pnl
+        else:
+            btc_pnl += pnl
+        stamp = getattr(trade, "timestamp", None)
+        if hasattr(stamp, "isoformat"):
+            stamp = stamp.isoformat()
+        point = {
+            "timestamp": stamp,
+            "pnl": btc_pnl + weather_pnl,
+            "btc_pnl": btc_pnl,
+            "weather_pnl": weather_pnl,
+        }
+        trade_id = getattr(trade, "id", None)
+        if trade_id is not None:
+            point["trade_id"] = trade_id
+        points.append(point)
+    return points
+
+
 def apply_trade_pnl(state, trade) -> None:
     """Add one settled trade's P&L to its own book and to the legacy totals."""
     pnl = float(trade.pnl or 0.0)

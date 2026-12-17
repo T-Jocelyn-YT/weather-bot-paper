@@ -90,6 +90,10 @@ export interface EquityPoint {
   timestamp: string
   pnl: number
   bankroll: number
+  /** Settled Bitcoin P&L. Absent on older payloads that only have the combined line. */
+  btc_pnl?: number
+  /** Settled weather P&L. Absent on older payloads that only have the combined line. */
+  weather_pnl?: number
 }
 
 export interface CalibrationSummary {
